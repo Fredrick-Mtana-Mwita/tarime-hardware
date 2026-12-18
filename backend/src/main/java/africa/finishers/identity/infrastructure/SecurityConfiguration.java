@@ -59,7 +59,7 @@ public class SecurityConfiguration {
                 .requestMatchers("/api/staff/finance/**").hasAnyRole("OWNER","SALES")
                 .requestMatchers(HttpMethod.GET,"/api/staff/reports/**").hasAnyRole("OWNER","SALES","INVENTORY")
                 .requestMatchers(HttpMethod.GET,"/api/staff/orders","/api/staff/orders/*","/api/staff/notifications").hasAnyRole("OWNER","SALES")
-                .requestMatchers(HttpMethod.POST,"/api/staff/orders/*/confirm","/api/staff/orders/*/reject","/api/staff/orders/*/cancel").hasAnyRole("OWNER","SALES")
+                .requestMatchers(HttpMethod.POST,"/api/staff/orders/*/confirm","/api/staff/orders/*/reject","/api/staff/orders/*/cancel","/api/staff/orders/*/returns").hasAnyRole("OWNER","SALES")
                   .requestMatchers(HttpMethod.POST,"/api/staff/notifications/*/read").hasAnyRole("OWNER","SALES")
                 .requestMatchers(HttpMethod.POST,"/api/cart/quote").permitAll()
                 .requestMatchers(HttpMethod.GET,"/api/orders","/api/orders/*","/api/orders/*/payments","/api/notifications").hasRole("CUSTOMER")

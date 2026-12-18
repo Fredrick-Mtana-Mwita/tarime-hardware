@@ -21,6 +21,9 @@ public final class OrderModels {
                           BigDecimal subtotal,BigDecimal deliveryFee,BigDecimal total,Instant createdAt,Branch branch) {}
     /** A staff rejection or cancellation. The reason is written for the customer. */
     public record Decision(String decision,String reason,Instant decidedAt) {}
-    public record Order(Summary summary,String name,String phone,String address,String instructions,List<OrderLine> items,Decision decision) {}
+    /** Goods brought back after delivery or collection. The reason is written for the customer. */
+    public record Return(UUID id,UUID variantId,String productName,String variantLabel,String unit,BigDecimal quantity,
+                         String condition,BigDecimal value,String reason,Instant returnedAt) {}
+    public record Order(Summary summary,String name,String phone,String address,String instructions,List<OrderLine> items,Decision decision,List<Return> returns) {}
     public record OrderPage(List<Summary> items,long total,int page,int size) {}
 }

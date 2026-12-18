@@ -5,6 +5,7 @@ import africa.finishers.identity.application.StaffPrincipal;
 import africa.finishers.orders.application.StaffOrderReview;
 import africa.finishers.orders.application.OrderModels;
 import africa.finishers.orders.application.OrderDecisions;
+import africa.finishers.orders.application.OrderReturns;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
@@ -15,7 +16,10 @@ public class StaffOrderController {
     private final StaffOrderReview orders;
     private final africa.finishers.orders.application.OrderConfirmation confirmation;
     private final OrderDecisions decisions;
-    public StaffOrderController(StaffOrderReview orders,africa.finishers.orders.application.OrderConfirmation confirmation,OrderDecisions decisions){this.orders=orders;this.confirmation=confirmation;this.decisions=decisions;}
+    private final OrderReturns returns;
+    public StaffOrderController(StaffOrderReview orders,africa.finishers.orders.application.OrderConfirmation confirmation,OrderDecisions decisions,OrderReturns returns){this.orders=orders;this.confirmation=confirmation;this.decisions=decisions;this.returns=returns;}
+    @PostMapping("/{id}/returns")
+    public OrderModels.Order recordReturn(Authentication auth,@PathVariable UUID id,@RequestBody OrderReturns.Request request){return returns.record(actor(auth),id,request);}
     private StaffPrincipal actor(Authentication auth){
         if(auth==null||!(auth.getPrincipal() instanceof StaffPrincipal p))throw new AuthProblem(403,"Staff sign-in is required.");return p;
     }
