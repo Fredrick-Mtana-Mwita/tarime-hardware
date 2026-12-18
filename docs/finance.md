@@ -62,6 +62,6 @@ Retrying a save with the same request ID changes nothing. Each change goes to `a
   using its EFD machine; tax handling is still open (OD-12).
 - No online payments. The `source` column only allows `STAFF_RECORDED`. A future provider integration must add a verified
   source from signed provider callbacks, never from the browser (BR-08, FR-20).
-- Returns of goods (inspection, restocking) are not built yet. A refund here only moves money.
+- Returned goods reduce the amount due; see [returns](returns.md). The refund itself still goes through this page.
 - Payment time is the time it is saved. Record payments when they arrive so the day summary matches the till.
 - Fuller reports (weekly or monthly, by method, unpaid balances) come with the reports work (E1).
