@@ -1,0 +1,33 @@
+# Launch checklist
+
+Tick each item on the real deployed site, not only locally. Items marked (not yet done) have not been done or tested at the time of writing.
+
+## Before going live
+- [ ] Returns pull request and this deployment pull request reviewed and merged into `main` by Mwita.
+- [ ] Neon database created; Render services created from `render.yaml`; backend readiness is `UP`. (not yet done)
+- [ ] `FPA_STAFF_MFA_KEY` stored in a password manager. The Owner was enrolled with the same key. (not yet done)
+- [ ] First Owner can sign in with password plus authenticator code. Ten recovery codes saved offline. (not yet done)
+- [ ] A backup was taken with `scripts/backup-db.ps1` and **restored once into a scratch database**. (not yet done)
+- [ ] Products, categories, prices and stock added through the staff pages (production starts empty). (not yet done)
+- [ ] Re-read Render's and Neon's current free-tier terms; confirm no card or paid plan was needed.
+
+## Full flow on the live site (one test order, then clean up)
+- [ ] Customer registers, signs in, adds an item to the cart, sees the quote, submits an order.
+- [ ] Sales staff see the order notice, confirm it with a delivery fee and note.
+- [ ] Payment recorded and receipt shown; stock reserved, then consumed on delivery or collection.
+- [ ] Delivery staff move the order forward (ready, out for delivery, delivered).
+- [ ] A return is recorded on the delivered order: resellable stock goes back on hand, the balance shows a refund due, and the customer sees the notice.
+- [ ] A reject and a cancel each tell the customer the reason.
+- [ ] Staff roles: Inventory and Delivery cannot reach order or finance pages (expect 403).
+- [ ] Sign-out works; the session cookie is `Secure`, and signing in on a second browser works.
+
+## Security spot checks
+- [ ] `/actuator/env`, `/actuator/beans` and similar return 401. Only the health endpoints are public.
+- [ ] Login throttling: five wrong passwords from one browser slow that attempt down without locking every other customer out (see the client IP note in `docs/deployment.md`).
+- [ ] No secrets in the repository: `git grep -i password` shows only test and example values.
+- [ ] Error pages show no stack traces.
+
+## First week
+- [ ] Check the site each morning; note any cold-start complaints.
+- [ ] Weekly backup, copied off the PC.
+- [ ] Decide whether to move to always-on paid plans (needs the Owner's explicit approval).
