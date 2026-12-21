@@ -13,6 +13,7 @@ export default function MapPicker({ value, onPick, label }: { value: Point | nul
   const map = useRef<L.Map | null>(null)
   const pin = useRef<L.Marker | null>(null)
   const place = useRef<(point: Point) => void>(() => {})
+  const own = useRef('')
   const pick = useRef(onPick)
   useEffect(() => { pick.current = onPick }, [onPick])
 
@@ -28,16 +29,21 @@ export default function MapPicker({ value, onPick, label }: { value: Point | nul
     place.current = point => {
       if (pin.current) { pin.current.setLatLng([point.lat, point.lng]); return }
       const marker = L.marker([point.lat, point.lng], { icon, draggable: true, alt: label }).addTo(instance)
-      marker.on('dragend', () => { const at = marker.getLatLng(); pick.current(roundPoint({ lat: at.lat, lng: at.lng })) })
+      marker.on('dragend', () => {
+        const at = marker.getLatLng(); const point = roundPoint({ lat: at.lat, lng: at.lng })
+        own.current = `${point.lat},${point.lng}`; pick.current(point)
+      })
       pin.current = marker
     }
     if (value) place.current(value)
     instance.on('click', event => {
       const point = roundPoint({ lat: event.latlng.lat, lng: event.latlng.lng })
+      own.current = `${point.lat},${point.lng}`
       place.current(point); pick.current(point)
     })
     map.current = instance
-    return () => { instance.remove(); map.current = null; pin.current = null }
+    // Stop any pan or zoom animation first, or Leaflet can throw when the map is removed mid-animation.
+    return () => { instance.stop(); instance.remove(); map.current = null; pin.current = null }
     // The map is created once. Later changes to `value` are applied by the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -46,7 +52,10 @@ export default function MapPicker({ value, onPick, label }: { value: Point | nul
     if (!map.current) return
     if (!value) { pin.current?.remove(); pin.current = null; return }
     place.current(value)
-    map.current.setView([value.lat, value.lng], Math.max(map.current.getZoom(), 15))
+    // A tap or drag on the map already shows the pin where the customer put it; only move the view for
+    // locations that came from elsewhere, such as the phone's GPS.
+    if (own.current === `${value.lat},${value.lng}`) return
+    map.current.setView([value.lat, value.lng], Math.max(map.current.getZoom(), 15), { animate: false })
   }, [value])
 
   return <div ref={element} className="map-picker" role="application" aria-label={label} />
