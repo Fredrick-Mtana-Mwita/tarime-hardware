@@ -30,13 +30,22 @@ export const shopSettings = {
   /** Returns, privacy and terms pages (text in shared/policies.ts). Linked only once the shop approves the wording. */
   policies: { confirmed: false },
   /**
-   * Areas offered as a list at checkout. Until confirmed, customers type their area instead,
-   * so an incomplete list never stops anyone from ordering. The names below are a starting point only.
+   * Areas offered as a list at checkout, grouped for Mara region. Customers can also choose "Another area"
+   * and type it, or drop a pin on the map, so an incomplete list never stops anyone from ordering.
+   * The shop should review these names and add or remove places it does or does not deliver to.
+   * Delivery coverage and the fee are still agreed by the shop before an order is confirmed.
    */
   deliveryAreas: {
-    confirmed: false,
-    areas: ['Nyamisangura', 'Bomani', 'Turwa', 'Sabasaba', 'Nkende', 'Ketare', 'Kenyamanyori', 'Nyandoto'],
+    confirmed: true,
+    groups: [
+      { label: 'Tarime town', areas: ['Nyamisangura', 'Bomani', 'Turwa', 'Sabasaba', 'Nkende', 'Ketare', 'Kenyamanyori', 'Nyandoto'] },
+      { label: 'Around Tarime', areas: ['Sirari', 'Nyamongo'] },
+      { label: 'Other Mara towns', areas: ['Musoma', 'Bunda', 'Mugumu (Serengeti)', 'Shirati (Rorya)', 'Butiama'] },
+    ],
   },
   /** Show "Only N left" when available stock is at or below this. Display only; staff low-stock alerts are separate. */
   lowStockDisplay: 10,
 } as const
+
+/** Every area name in one flat list, for suggestions. */
+export const allDeliveryAreas: readonly string[] = shopSettings.deliveryAreas.groups.flatMap(group => group.areas)
