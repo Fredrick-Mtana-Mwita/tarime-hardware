@@ -1,5 +1,6 @@
 package africa.finishers;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,6 +44,13 @@ class FoundationIT {
         registry.add("spring.datasource.username", () -> user);
         registry.add("spring.datasource.password", () -> properties.getProperty("FPA_TEST_DB_PASSWORD"));
         registry.add("spring.config.import", () -> "");
+    }
+
+    /** The sample script adds missing rows only, so also show archived samples and hide other suites' leftovers. */
+    @BeforeEach
+    void showOnlyTheSampleCatalogue() {
+        jdbc.update("update app.products set archived=false,published=true where sample_data and sku like 'FPA-SAMPLE-%'");
+        jdbc.update("update app.categories set published=false where slug like 'staff-test-%' or slug like 'cat-%'");
     }
 
     private HttpResponse<String> get(String path) throws Exception {

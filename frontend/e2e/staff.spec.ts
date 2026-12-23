@@ -32,7 +32,7 @@ async function changePassword(page: Page, current: string) {
   const response = page.waitForResponse(r => r.url().endsWith('/api/staff/auth/password') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Save private password', exact: true }).click()
   expect((await response).status()).toBe(200)
-  await expect(page.getByRole('heading', { name: 'Ready for the next build.', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to your workspace.', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Pending requests', exact: true }).click()
 }
 
@@ -40,7 +40,7 @@ test('Owner reviews requests, creates named staff and revokes a signed-in role w
   test.setTimeout(90000)
   const f = fixtures!
   await login(page, f.owner, f.password, totp(f.ownerSecret))
-  await expect(page.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
   await expect(page.locator('.workspace-stats')).toBeVisible()
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 })
@@ -82,7 +82,7 @@ test('Owner reviews requests, creates named staff and revokes a signed-in role w
   expect((await changed).status()).toBe(200)
   expect((await other.request.get('/api/staff/orders')).status()).toBe(401)
   await login(other, username, privatePassword)
-  await expect(other.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+  await expect(other.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
   expect((await other.request.get('/api/staff/orders')).status()).toBe(403)
   await account.getByLabel('Active account', { exact: true }).uncheck()
   const disabled = page.waitForResponse(r => r.url().includes('/api/staff/accounts/') && r.request().method() === 'PUT')
@@ -114,7 +114,7 @@ test('Inventory and Delivery do not request or reveal customer order data', asyn
   const f = fixtures!
   for (const username of [f.inventory, f.delivery]) {
     await login(page, username, f.password)
-    await expect(page.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Pending requests', exact: true })).toHaveCount(0)
     expect((await page.request.get('/api/staff/orders/' + f.orderId)).status()).toBe(403)
     expect((await page.request.get('/api/staff/notifications')).status()).toBe(403)
