@@ -24,13 +24,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @org.springframework.test.context.jdbc.Sql("classpath:db/dev/R__sample_catalogue.sql")
-class FoundationIT {
+public class FoundationIT {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
 
     @DynamicPropertySource
-    static void isolatedDatabase(DynamicPropertyRegistry registry) throws IOException {
+    public static void isolatedDatabase(DynamicPropertyRegistry registry) throws IOException {
         Properties properties = new Properties();
         Path file = Files.exists(Path.of(".env.test")) ? Path.of(".env.test") : Path.of("backend/.env.test");
         try (var reader = Files.newBufferedReader(file)) { properties.load(reader); }

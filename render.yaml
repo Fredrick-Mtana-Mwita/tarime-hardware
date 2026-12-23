@@ -25,6 +25,12 @@ services:
         sync: false
       - key: FPA_STAFF_RECOVERY_ENABLED
         value: "true"
+      # Login limits per visitor: set the count after checking the live log, then turn the log off.
+      # See "Set the login limits for Render" in docs/deployment.md.
+      - key: FPA_PROXY_TRUSTED_COUNT
+        value: "0"
+      - key: FPA_PROXY_LOG_CHAIN
+        value: "true"
 
   - type: web
     name: tarime-hardware

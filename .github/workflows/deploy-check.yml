@@ -1,0 +1,52 @@
+name: Production image check
+
+# Builds the real server image and runs it within Render's free limits (512 MB memory, 0.1 CPU).
+# Runs only when deployment files change; standard runners are free for public repositories.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - backend/Dockerfile
+      - .dockerignore
+      - render.yaml
+      - pom.xml
+      - backend/pom.xml
+      - deploy/**
+      - .github/workflows/deploy-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the production image
+        run: docker build -f backend/Dockerfile -t tarime-api .
+      - name: Photos can be processed inside the image
+        run: |
+          mkdir -p /tmp/photo && cp deploy/check/PhotoCheck.java /tmp/photo/
+          javac -d /tmp/photo/classes backend/src/main/java/africa/finishers/catalogue/application/ProductPhotos.java /tmp/photo/PhotoCheck.java
+          docker run --rm --memory=512m -v /tmp/photo/classes:/check:ro --entrypoint java tarime-api -cp /check PhotoCheck
+      - name: Start an empty database and the server with Render's free limits
+        run: |
+          docker network create shop
+          docker run -d --name db --network shop -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=ephemeral-ci-only -e POSTGRES_DB=shop postgres:17
+          for attempt in $(seq 1 30); do docker exec db pg_isready -h 127.0.0.1 -U shop && break; sleep 1; done
+          docker run -d --name api --network shop -p 127.0.0.1:8080:8080 --memory=512m --memory-swap=512m --cpus=0.1 \
+            -e FPA_DB_URL=jdbc:postgresql://db:5432/shop -e FPA_DB_USER=shop -e FPA_DB_PASSWORD=ephemeral-ci-only \
+            -e FPA_STAFF_MFA_KEY="$(head -c 32 /dev/urandom | base64)" -e FPA_STAFF_RECOVERY_ENABLED=true tarime-api
+      - name: Check the running server
+        run: python3 deploy/check/smoke.py
+      - name: Server log and memory
+        if: always()
+        run: |
+          docker stats --no-stream api || true
+          docker inspect api --format 'out of memory: {{.State.OOMKilled}}, running: {{.State.Running}}' || true
+          docker logs api 2>&1 | tail -n 60 || true

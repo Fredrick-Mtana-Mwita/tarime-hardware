@@ -23,7 +23,7 @@ Tick each item on the real deployed site, not only locally. Items marked (not ye
 
 ## Security spot checks
 - [ ] `/actuator/env`, `/actuator/beans` and similar return 401. Only the health endpoints are public.
-- [ ] Login throttling: five wrong passwords from one browser slow that attempt down without locking every other customer out (see the client IP note in `docs/deployment.md`).
+- [ ] Login throttling: ten wrong passwords for one test account block that account for up to 15 minutes, while another customer on a different network can still sign in (see step 5 of `docs/deployment.md`).
 - [ ] No secrets in the repository: `git grep -i password` shows only test and example values.
 - [ ] Error pages show no stack traces.
 
