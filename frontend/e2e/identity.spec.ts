@@ -63,6 +63,10 @@ test('registration network failure can be retried without claiming account creat
   await expect(page.getByRole('alert')).toContainText('could not reach your account')
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
   await page.unroute('**/api/auth/register')
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  const [registration] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/auth/register') && response.request().method() === 'POST'),
+    page.getByRole('button', { name: 'Create account', exact: true }).click(),
+  ])
+  expect(registration.status()).toBe(201)
   await expect(page.getByRole('heading', { name: 'Welcome, Asha Builder' })).toBeVisible()
 })

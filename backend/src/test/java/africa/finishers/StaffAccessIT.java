@@ -193,9 +193,11 @@ class StaffAccessIT {
         // FoundationIT's guarded datasource accepts only loopback finishers_test with its dedicated role.
         assertThat(jdbc.queryForObject("SELECT current_database()",String.class)).isEqualTo("finishers_test");
         assertThat(jdbc.queryForObject("SELECT current_user",String.class)).isEqualTo("finishers_test");
-        var owner=fixture(StaffRole.OWNER,false);var sales=fixture(StaffRole.SALES,true);var inventory=fixture(StaffRole.INVENTORY,false);var delivery=fixture(StaffRole.DELIVERY,false);
+        var owner=fixture(StaffRole.OWNER,false);var sales=fixture(StaffRole.SALES,true);var branchSales=fixture(StaffRole.SALES,true);var inventory=fixture(StaffRole.INVENTORY,false);var delivery=fixture(StaffRole.DELIVERY,false);
         String name="Browser review "+UUID.randomUUID();UUID id=orderFixture(name,"DELIVERY","PENDING");
-        var fixture=Map.of("owner",owner.username(),"ownerSecret",Totp.base32(owner.secret()),"sales",sales.username(),"inventory",inventory.username(),"delivery",delivery.username(),"password",PASSWORD,"orderId",id.toString(),"contactName",name,"mfaKey",Base64.getEncoder().encodeToString(new byte[32]));
+        var fixture=new java.util.HashMap<>(Map.of("owner",owner.username(),"ownerSecret",Totp.base32(owner.secret()),"sales",sales.username(),"inventory",inventory.username(),"delivery",delivery.username(),"password",PASSWORD,"orderId",id.toString(),"contactName",name,"mfaKey",Base64.getEncoder().encodeToString(new byte[32])));
+        // Each browser test that changes a temporary password needs its own account.
+        fixture.put("branchSales",branchSales.username());
         java.nio.file.Path root=java.nio.file.Files.isDirectory(java.nio.file.Path.of("frontend"))?java.nio.file.Path.of(""):java.nio.file.Path.of("..");
         java.nio.file.Files.createDirectories(root.resolve(".local"));
         java.nio.file.Files.writeString(root.resolve(".local/staff-browser-fixtures.json"),JSON.writeValueAsString(fixture));
