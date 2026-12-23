@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p /tmp/photo && cp deploy/check/PhotoCheck.java /tmp/photo/
           javac -d /tmp/photo/classes backend/src/main/java/africa/finishers/catalogue/application/ProductPhotos.java /tmp/photo/PhotoCheck.java
-          docker run --rm --memory=512m -v /tmp/photo/classes:/check:ro --entrypoint java tarime-api -cp /check PhotoCheck
+          docker run --rm --memory=512m --memory-swap=512m -v /tmp/photo/classes:/check:ro --entrypoint java tarime-api -cp /check PhotoCheck
       - name: Start an empty database and the server with Render's free limits
         run: |
           docker network create shop
