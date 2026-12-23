@@ -33,7 +33,7 @@ public class JdbcAuthenticationThrottle implements AuthenticationThrottle {
                 insert into app.auth_rate_limits(operation,client_key,window_start,attempts) values (?,?,?,1)
                 on conflict(operation,client_key,window_start) do update set attempts=app.auth_rate_limits.attempts+1 returning attempts
                 """,Integer.class,operation.name(),key,window);
-        int limit=switch(operation){case LOGIN,STAFF_LOGIN->loginLimit;case REGISTRATION->registrationLimit;case STAFF_ACCOUNT_LOGIN,STAFF_PASSWORD_CHANGE->10;};
+        int limit=switch(operation){case LOGIN,STAFF_LOGIN->loginLimit;case REGISTRATION->registrationLimit;case CUSTOMER_ACCOUNT_LOGIN,STAFF_ACCOUNT_LOGIN,STAFF_PASSWORD_CHANGE->10;};
         if(attempts!=null && attempts>limit)
             throw new AuthProblem(429,"Too many attempts. Please wait before trying again.");
     }

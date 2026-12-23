@@ -28,8 +28,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -42,13 +40,9 @@ class CatalogueAdminIT {
     @Autowired CatalogueAdmin catalogue;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
-    static Path photos;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
         FoundationIT.isolatedDatabase(registry);
         registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
-        Files.createDirectories(Path.of("target"));
-        photos=Files.createTempDirectory(Path.of("target"),"product-photos-").toAbsolutePath();
-        registry.add("fpa.photos.dir",()->photos.toString());
     }
     List<UUID> shownSamples=List.of();
     @BeforeEach void rememberSamples(){shownSamples=jdbc.queryForList("SELECT id FROM app.products WHERE sample_data AND published AND NOT archived",UUID.class);}
@@ -184,7 +178,7 @@ class CatalogueAdminIT {
         var image=withPhoto.images().getFirst();
         assertThat(image.uploaded()).isTrue();assertThat(image.width()).isEqualTo(1600);assertThat(image.height()).isEqualTo(1200);
         String sha=image.path().replaceAll(".*/([0-9a-f]{64})\\.jpg$","$1");
-        byte[] stored=Files.readAllBytes(photos.resolve(sha+".jpg"));
+        byte[] stored=jdbc.queryForObject("SELECT jpeg FROM app.product_photo_files WHERE sha256=?",byte[].class,sha);
         assertThat(stored[0]&0xff).isEqualTo(0xFF);assertThat(stored[1]&0xff).isEqualTo(0xD8);
         assertThat(new String(stored,StandardCharsets.ISO_8859_1)).doesNotContain("private home").doesNotContain("GPS");
         var http=HttpClient.newHttpClient();String base="http://127.0.0.1:"+port;
