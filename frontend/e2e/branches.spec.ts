@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
 const file = process.env.FPA_STAFF_TEST_FIXTURES || ''
 const enabled = !!file && existsSync(file) && process.env.FPA_BACKEND_PORT === '18080' && process.env.FPA_FRONTEND_PORT === '15173'
-const fixture = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { sales: string; password: string } : null
+const fixture = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { branchSales: string; password: string } : null
 test.skip(!enabled, 'Requires isolated test-only staff fixture and server ports.')
 
-test('customer selects branch, Sales confirms and customer sees reserved order', async ({ page, browser }, info) => {
+test('customer orders from the open branch, Sales confirms and customer sees reserved order', async ({ page, browser }, info) => {
   test.setTimeout(90000)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/register')
@@ -18,10 +18,9 @@ test('customer selects branch, Sales confirms and customer sees reserved order',
   await page.goto('/#/product/00000000-0000-4000-8000-000000000100')
   await page.getByRole('button', { name: 'Add to cart', exact: true }).click()
   await page.goto('/#/checkout')
-  await expect(page.getByRole('button', { name: 'Submit order request' })).toHaveCount(0)
-  await page.getByLabel('Choose your branch').selectOption('MWANZA')
-  await expect(page.getByRole('alert')).toContainText('Not enough stock')
-  await expect(page.getByRole('button', { name: 'Submit order request' })).toHaveCount(0)
+  // Mwanza is closed (V11), so customers must never be offered it.
+  await expect(page.getByLabel('Choose your branch').locator('option[value="TARIME"]')).toHaveCount(1)
+  await expect(page.getByLabel('Choose your branch').locator('option[value="MWANZA"]')).toHaveCount(0)
   await page.getByLabel('Choose your branch').selectOption('TARIME')
   await page.getByRole('radio', { name: 'Shop pickup' }).check()
   await page.getByRole('checkbox').check()
@@ -34,7 +33,7 @@ test('customer selects branch, Sales confirms and customer sees reserved order',
   const context = await browser.newContext()
   const staff = await context.newPage()
   await staff.goto('/#/staff/login')
-  await staff.getByLabel('Staff username', { exact: true }).fill(fixture!.sales)
+  await staff.getByLabel('Staff username', { exact: true }).fill(fixture!.branchSales)
   await staff.getByLabel('Password', { exact: true }).fill(fixture!.password)
   const [signedIn] = await Promise.all([staff.waitForResponse(r => r.url().endsWith('/api/staff/auth/login')), staff.getByRole('button', { name: 'Sign in to staff workspace' }).click()]); expect(signedIn.status()).toBe(200)
   await expect(staff.getByRole('heading', { name: 'Choose your private password' })).toBeVisible()
@@ -42,7 +41,7 @@ test('customer selects branch, Sales confirms and customer sees reserved order',
   await staff.getByLabel('New password', { exact: true }).fill('Private branch sales browser passphrase 2026!')
   await staff.getByLabel('Repeat new password', { exact: true }).fill('Private branch sales browser passphrase 2026!')
   const [changed] = await Promise.all([staff.waitForResponse(r => r.url().endsWith('/api/staff/auth/password')), staff.getByRole('button', { name: 'Save private password' }).click()]); expect(changed.status()).toBe(200)
-  await expect(staff.getByRole('heading', { name: 'Ready for the next build.', exact: true })).toBeVisible()
+  await expect(staff.getByRole('heading', { name: 'Welcome to your workspace.', exact: true })).toBeVisible()
   await staff.goto('/#/staff/orders/' + id)
   await staff.getByLabel('Customer agreement record').fill('Customer agreed today by phone to Tarime pickup, one bag and total 18,500 TZS.')
   await staff.getByRole('checkbox').check()

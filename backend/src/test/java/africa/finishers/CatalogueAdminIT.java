@@ -6,6 +6,7 @@ import africa.finishers.identity.application.AuthProblem;
 import africa.finishers.identity.application.StaffPrincipal;
 import africa.finishers.identity.domain.StaffRole;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,8 +50,13 @@ class CatalogueAdminIT {
         photos=Files.createTempDirectory(Path.of("target"),"product-photos-").toAbsolutePath();
         registry.add("fpa.photos.dir",()->photos.toString());
     }
-    /** Other suites count the public catalogue, so nothing published here may stay visible. */
-    @AfterEach void hide(){jdbc.update("UPDATE app.products SET published=false WHERE sku LIKE 'CAT-%'");jdbc.update("UPDATE app.categories SET published=false WHERE slug LIKE 'cat-%'");}
+    List<UUID> shownSamples=List.of();
+    @BeforeEach void rememberSamples(){shownSamples=jdbc.queryForList("SELECT id FROM app.products WHERE sample_data AND published AND NOT archived",UUID.class);}
+    /** Other suites count the public catalogue, so nothing published here may stay visible, and samples archived here are shown again. */
+    @AfterEach void hide(){
+        for(var id:shownSamples)jdbc.update("UPDATE app.products SET archived=false,published=true WHERE id=? AND archived",id);
+        jdbc.update("UPDATE app.products SET published=false WHERE sku LIKE 'CAT-%'");jdbc.update("UPDATE app.categories SET published=false WHERE slug LIKE 'cat-%'");
+    }
 
     StaffPrincipal actor(StaffRole role){
         UUID id=UUID.randomUUID();String name="catalogue-"+id;
