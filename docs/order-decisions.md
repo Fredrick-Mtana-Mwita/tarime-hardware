@@ -10,7 +10,7 @@ Covers FR-14, BR-04, BR-07 and C1 in the requirements (v0.5).
 | Cancel | Owner, Sales | `PENDING`, `CONFIRMED`, `PREPARING`, `READY_FOR_PICKUP`, `READY_FOR_DELIVERY` | `CANCELLED`. Any stock still held for the order goes back on sale. |
 
 After `OUT_FOR_DELIVERY`, `COLLECTED` or `DELIVERED` the goods have left the shop and the stock was already deducted, so
-cancellation is refused. That case belongs to the returns workflow, which is not built yet.
+cancellation is refused. Record a [return](returns.md) instead.
 Inventory and Delivery staff get `403`.
 
 ## API

@@ -5,7 +5,7 @@ const enabled = !!file && existsSync(file) && process.env.FPA_BACKEND_PORT === '
 const fixture = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { inventory: string; password: string } : null
 test.skip(!enabled, 'Requires isolated test-only staff fixtures and server ports.')
 
-test('Inventory receives at Mwanza and safely retries a committed receipt after a lost response', async ({ page }, info) => {
+test('Inventory receives at Tarime and safely retries a committed receipt after a lost response', async ({ page }, info) => {
   test.setTimeout(90000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -14,7 +14,7 @@ test('Inventory receives at Mwanza and safely retries a committed receipt after 
   await page.getByLabel('Password', { exact: true }).fill(fixture!.password)
   const [login] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/staff/auth/login')), page.getByRole('button', { name: 'Sign in to staff workspace' }).click()])
   expect(login.status()).toBe(200)
-  await expect(page.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Pending requests', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: 'Inventory', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
@@ -22,11 +22,12 @@ test('Inventory receives at Mwanza and safely retries a committed receipt after 
   expect(result.status()).toBe(200)
   const original = (await result.json()).items[0] as { sku: string; variantId: string; onHand: number; reserved: number }
   expect(original).toBeTruthy()
-  await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption('MWANZA')
+  // Mwanza is closed (V11), so Tarime is the only branch staff can receive into.
+  await expect(page.getByRole('combobox', { name: 'Branch', exact: true }).locator('option')).toHaveText(['Tarime (main branch)'])
   await page.getByLabel('Find materials').fill(original.sku)
   await page.getByRole('button', { name: 'Search inventory' }).click()
   await expect(page.locator('.inventory-card')).toHaveCount(1)
-  const before = (await (await page.request.get('/api/staff/inventory?branch=MWANZA&q=' + original.sku)).json()).items[0]
+  const before = (await (await page.request.get('/api/staff/inventory?branch=TARIME&q=' + original.sku)).json()).items[0]
   await page.getByRole('button', { name: /Receive stock for/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -41,11 +42,11 @@ test('Inventory receives at Mwanza and safely retries a committed receipt after 
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('receive-dialog-320.png') })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(dialog.getByText('Mwanza', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Tarime (main branch)', { exact: true })).toBeVisible()
   await page.getByLabel(/Quantity received/).fill('2')
   const reference = 'Browser delivery ' + Date.now()
   await page.getByLabel('Supplier / delivery reference').fill(reference)
-  await page.getByLabel('Receipt reason', { exact: true }).fill('Materials inspected and accepted at Mwanza')
+  await page.getByLabel('Receipt reason', { exact: true }).fill('Materials inspected and accepted at Tarime')
   let lost = false
   await page.route('**/api/staff/inventory/receipts', async route => {
     if (route.request().method() === 'POST' && !lost) { lost = true; const committed = await route.fetch(); expect(committed.status()).toBe(200); await route.abort('failed') }
@@ -57,11 +58,9 @@ test('Inventory receives at Mwanza and safely retries a committed receipt after 
   await page.getByRole('button', { name: 'Retry this receipt' }).click()
   await expect(dialog).not.toBeVisible()
   await expect(page.locator('.staff-success')).toContainText('Received 2')
-  const after = (await (await page.request.get('/api/staff/inventory?branch=MWANZA&q=' + original.sku)).json()).items[0]
+  const after = (await (await page.request.get('/api/staff/inventory?branch=TARIME&q=' + original.sku)).json()).items[0]
   expect(Number(after.onHand)).toBe(Number(before.onHand) + 2)
   expect(Number(after.reserved)).toBe(Number(before.reserved))
-  const tarime = (await (await page.request.get('/api/staff/inventory?branch=TARIME&q=' + original.sku)).json()).items[0]
-  expect(Number(tarime.onHand)).toBe(Number(original.onHand))
   await page.getByRole('link', { name: 'View receipt history', exact: true }).first().click()
   await expect(page.locator('.receipt-list')).toContainText(reference)
   await expect(page.locator('.receipt-list article').filter({ hasText: reference })).toHaveCount(1)
