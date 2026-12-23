@@ -11,6 +11,7 @@ import java.time.Clock;
 public class FinishersApplication {
     public static void main(String[] args) throws Exception {
         if(args.length==1&&args[0].equals("--setup-owner")){africa.finishers.devtools.OwnerSetup.main(new String[0]);return;}
+        if(args.length==1&&args[0].equals("--setup-production-owner")){africa.finishers.devtools.OwnerSetup.hostedMain();return;}
         SpringApplication.run(FinishersApplication.class, args);
     }
 
