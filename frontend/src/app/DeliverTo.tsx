@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useT } from '../shared/i18n'
 import { setDeliveryArea, useDeliveryArea } from '../shared/deliveryArea'
+import { allDeliveryAreas } from '../shared/shopSettings'
 
 /** Compact "Deliver to" control in the header. The area is remembered and prefilled at checkout. */
 export function DeliverTo() {
@@ -31,7 +32,8 @@ export function DeliverTo() {
       <p className="deliver-to-title">{t('Check delivery to your area')}</p>
       <form onSubmit={save}>
         <label className="sr-only" htmlFor="deliver-to-area">{t('Town, village or neighbourhood')}</label>
-        <input id="deliver-to-area" name="area" defaultValue={area} required minLength={2} maxLength={60} placeholder={t('Town, village or neighbourhood')} autoFocus autoComplete="address-level2" />
+        <input id="deliver-to-area" name="area" defaultValue={area} required minLength={2} maxLength={60} placeholder={t('Town, village or neighbourhood')} autoFocus autoComplete="address-level2" list="deliver-to-areas" />
+        <datalist id="deliver-to-areas">{allDeliveryAreas.map(a => <option key={a} value={a} />)}</datalist>
         <button className="button primary">{t('Check delivery')}</button>
       </form>
       {checked && area && <p role="status" className="deliver-to-result">{t('Delivery to {area}: coverage and estimated fee are awaiting shop confirmation. Add your delivery address when submitting an order request.', { area })}</p>}

@@ -68,6 +68,8 @@ class OrderDecisionsIT {
         jdbc.update("INSERT INTO app.customer_orders(id,reference,customer_id,idempotency_key,request_hash,status,fulfilment,contact_name,contact_phone,address,currency,subtotal,delivery_fee,total,branch_code) VALUES(?,?,?,?,?,?,'DELIVERY','Decision customer','+255712345678','Plot 4, Tarime town','TZS',37,0,37,?)",
                 id,"FPA-"+id.toString().replace("-","").toUpperCase(),customer,UUID.randomUUID(),"0".repeat(64),status,branch);
         jdbc.update("INSERT INTO app.customer_order_items(order_id,variant_id,product_id,product_name,variant_label,sku,unit,quantity,unit_price,line_total) VALUES(?,?,?,'Decision material','Standard',?,'piece',2,18.50,37)",id,variant,product,"DEC-V-"+variant);
+        // Real submissions leave a staff notice; decisions and returns add more for the same order.
+        jdbc.update("INSERT INTO app.staff_order_notices(id,order_id) VALUES(?,?)",UUID.randomUUID(),id);
         if(!status.equals("PENDING")){
             jdbc.update("INSERT INTO app.order_confirmations(order_id,actor_id,branch_code,delivery_fee,agreed_total,agreement_note) VALUES(?,?,?,0,37,'Customer agreed by phone')",id,staff(StaffRole.SALES),branch);
             jdbc.update("INSERT INTO app.stock_reservations VALUES(?,?,?,2,2)",id,variant,branch);
