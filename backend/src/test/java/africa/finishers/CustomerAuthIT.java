@@ -114,6 +114,15 @@ class CustomerAuthIT {
         assertThat(a.get("/api/admin/staff").statusCode()).isEqualTo(403);
     }
 
+    @Test void guessingOneCustomersPasswordIsStoppedWithoutBlockingOtherCustomers() throws Exception {
+        var victim=new Browser();var other=new Browser();String target=phone();String neighbour=phone();
+        assertThat(victim.register(target).statusCode()).isEqualTo(201);assertThat(other.register(neighbour).statusCode()).isEqualTo(201);
+        var guesser=new Browser();guesser.csrf();
+        for(int i=0;i<10;i++)assertThat(guesser.post("/api/auth/login",Map.of("phone",target,"password","wrong guess "+i),true).statusCode()).isEqualTo(401);
+        assertThat(guesser.post("/api/auth/login",Map.of("phone",target,"password",PASSWORD),true).statusCode()).isEqualTo(429);
+        assertThat(guesser.post("/api/auth/login",Map.of("phone",neighbour,"password",PASSWORD),true).statusCode()).isEqualTo(200);
+    }
+
     @Test void authenticationThrottleHasAtomicSharedDatabaseLimit() {
         String address="test-"+UUID.randomUUID();
         for(int i=0;i<30;i++)throttle.check(AuthenticationThrottle.Operation.LOGIN,address);

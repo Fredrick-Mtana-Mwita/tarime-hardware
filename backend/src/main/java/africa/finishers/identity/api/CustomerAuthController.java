@@ -31,25 +31,28 @@ public class CustomerAuthController {
     }
     private final CustomerAccounts accounts;
     private final AuthenticationThrottle throttle;
+    private final ClientAddress addresses;
     private final AuthenticationManager manager;
     private final SecurityContextRepository contexts;
     private final SessionAuthenticationStrategy sessions;
-    public CustomerAuthController(CustomerAccounts accounts,AuthenticationThrottle throttle,AuthenticationManager manager,
+    public CustomerAuthController(CustomerAccounts accounts,AuthenticationThrottle throttle,ClientAddress addresses,AuthenticationManager manager,
                                   SecurityContextRepository contexts,SessionAuthenticationStrategy sessions){
-        this.accounts=accounts;this.throttle=throttle;this.manager=manager;this.contexts=contexts;this.sessions=sessions;
+        this.accounts=accounts;this.throttle=throttle;this.addresses=addresses;this.manager=manager;this.contexts=contexts;this.sessions=sessions;
     }
     @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED)
     public CustomerProfile register(@Valid @RequestBody Registration body,HttpServletRequest request,HttpServletResponse response){
-        throttle.check(AuthenticationThrottle.Operation.REGISTRATION,request.getRemoteAddr());
+        throttle.check(AuthenticationThrottle.Operation.REGISTRATION,addresses.of(request));
         var profile=accounts.register(body.name(),body.phone(),body.email(),body.password());
         authenticate(profile.phone(),body.password(),request,response);
         return profile;
     }
     @PostMapping("/login")
     public CustomerProfile login(@Valid @RequestBody Login body,HttpServletRequest request,HttpServletResponse response){
-        throttle.check(AuthenticationThrottle.Operation.LOGIN,request.getRemoteAddr());
+        throttle.check(AuthenticationThrottle.Operation.LOGIN,addresses.of(request));
         String phone;
         try{phone=PhoneNumber.normalize(body.phone());}catch(IllegalArgumentException exception){throw new AuthProblem(401,"Phone number or password is incorrect");}
+        // Also limited per account, so guessing one password stays blocked however many addresses are used.
+        throttle.check(AuthenticationThrottle.Operation.CUSTOMER_ACCOUNT_LOGIN,phone);
         authenticate(phone,body.password(),request,response);
         return accounts.profile(phone);
     }

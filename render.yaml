@@ -1,0 +1,61 @@
+# Render Blueprint: free web service (backend) + free static site (frontend).
+# The database is NOT here. Use Neon's free Postgres; see docs/deployment.md.
+# Secrets are marked `sync: false`: Render asks for them in its dashboard and never stores them in git.
+services:
+  - type: web
+    name: tarime-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health/readiness
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: FPA_SERVER_PORT
+        value: "8080"
+      - key: FPA_DB_URL
+        sync: false
+      - key: FPA_DB_USER
+        sync: false
+      - key: FPA_DB_PASSWORD
+        sync: false
+      - key: FPA_STAFF_MFA_KEY
+        sync: false
+      - key: FPA_STAFF_RECOVERY_ENABLED
+        value: "true"
+      # Login limits per visitor: set the count after checking the live log, then turn the log off.
+      # See "Set the login limits for Render" in docs/deployment.md.
+      - key: FPA_PROXY_TRUSTED_COUNT
+        value: "0"
+      - key: FPA_PROXY_LOG_CHAIN
+        value: "true"
+
+  - type: web
+    name: tarime-hardware
+    runtime: static
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: frontend/dist
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: 24.19.0
+    # The browser calls /api on the same address as the site, so session cookies and
+    # CSRF protection behave as they do locally. Render forwards /api/* to the backend.
+    # If Render gives the backend a different address than tarime-api.onrender.com,
+    # change the destination below to match.
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://tarime-api.onrender.com/api/*
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: DENY

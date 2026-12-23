@@ -37,7 +37,7 @@ The server enforces every rule; the buttons only mirror them.
 
 - JPEG or PNG only, decided from the file's content. At least 200 × 200 and at most 12000 pixels per side, 10 MB, 8 photos per product.
 - Every photo is decoded and saved again as a new JPEG of at most 1600 pixels. This removes all metadata, including phone GPS location and camera model.
-- Files are stored outside the web root in `.local/product-photos` (setting `fpa.photos.dir`), named by SHA-256. The public address `/api/product-images/<hash>.jpg` works only while a published product uses the photo; staff see unpublished photos through `/api/staff/catalogue/photos/<hash>.jpg`.
+- Photos are stored in the database (`app.product_photo_files`), named by SHA-256, so database backups include them. The public address `/api/product-images/<hash>.jpg` works only while a published product uses the photo; staff see unpublished photos through `/api/staff/catalogue/photos/<hash>.jpg`.
 
 ## Replacing the sample products
 
