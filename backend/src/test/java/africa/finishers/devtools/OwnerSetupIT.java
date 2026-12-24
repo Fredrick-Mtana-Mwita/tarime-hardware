@@ -29,6 +29,12 @@ class OwnerSetupIT {
         public String ask(String prompt){asked.add(prompt);return prompt.startsWith("Owner full")?"Test Owner":"first.owner";}
         public char[] askHidden(String prompt){asked.add(prompt);return (prompt.startsWith("Repeat")?repeated:PASSWORD).toCharArray();}
     }
+    static void enroll(Connection connection,Answers answers) throws Exception {
+        OwnerSetup.refuseIfStaffExist(connection);OwnerSetup.saveOwner(connection,OwnerSetup.askOwner(answers));
+    }
+    static void reset(Connection connection,Answers answers) throws Exception {
+        OwnerSetup.savePassword(connection,OwnerSetup.askNewPassword(answers,OwnerSetup.owners(connection)));
+    }
     interface Work { void run(Connection connection) throws Exception; }
     void rolledBack(boolean empty,Work work) throws Exception {
         try(var connection=data.getConnection()){
@@ -45,7 +51,7 @@ class OwnerSetupIT {
 
     @Test void theFirstOwnerNeedsOnlyANameUsernameAndPassword() throws Exception {
         rolledBack(true,connection->{
-            var answers=new Answers(PASSWORD);OwnerSetup.enroll(connection,answers);
+            var answers=new Answers(PASSWORD);enroll(connection,answers);
             try(var statement=connection.createStatement();var row=statement.executeQuery("SELECT username,role,active,password_hash,password_change_required FROM app.staff_accounts")){
                 assertThat(row.next()).isTrue();
                 assertThat(row.getString("username")).isEqualTo("first.owner");assertThat(row.getString("role")).isEqualTo("OWNER");
@@ -55,16 +61,16 @@ class OwnerSetupIT {
             }
             assertThat(answers.asked).hasSize(4);
             assertThat(String.join("",answers.shown)).doesNotContain(PASSWORD);
-            assertThatThrownBy(()->OwnerSetup.enroll(connection,new Answers(PASSWORD))).hasMessageContaining("already exist");
+            assertThatThrownBy(()->enroll(connection,new Answers(PASSWORD))).hasMessageContaining("already exist");
         });
     }
     @Test void aForgottenOwnerPasswordIsReplacedOnlyWhenBothEntriesMatch() throws Exception {
         rolledBack(true,connection->{
-            assertThatThrownBy(()->OwnerSetup.reset(connection,new Answers(PASSWORD))).hasMessageContaining("no Owner yet");
-            OwnerSetup.enroll(connection,new Answers(PASSWORD));
+            assertThatThrownBy(()->reset(connection,new Answers(PASSWORD))).hasMessageContaining("no Owner yet");
+            enroll(connection,new Answers(PASSWORD));
             try(var statement=connection.createStatement()){statement.executeUpdate("UPDATE app.staff_accounts SET password_hash='forgotten'");}
-            assertThatThrownBy(()->OwnerSetup.reset(connection,new Answers("something else entirely"))).hasMessageContaining("do not match");
-            var answers=new Answers(PASSWORD);OwnerSetup.reset(connection,answers);
+            assertThatThrownBy(()->reset(connection,new Answers("something else entirely"))).hasMessageContaining("do not match");
+            var answers=new Answers(PASSWORD);reset(connection,answers);
             try(var statement=connection.createStatement();var row=statement.executeQuery("SELECT s.password_hash,s.session_version,(SELECT count(*) FROM app.audit_events WHERE event_type='OWNER_PASSWORD_RESET' AND actor_id=s.id) FROM app.staff_accounts s")){
                 row.next();assertThat(passwords.matches(PASSWORD,row.getString(1))).isTrue();assertThat(row.getLong(2)).isEqualTo(1);assertThat(row.getInt(3)).isEqualTo(1);
             }
@@ -73,7 +79,7 @@ class OwnerSetupIT {
     }
     @Test void aMistypedPasswordStopsTheSetup() throws Exception {
         rolledBack(true,connection->{
-            assertThatThrownBy(()->OwnerSetup.enroll(connection,new Answers("something else entirely"))).hasMessageContaining("do not match");
+            assertThatThrownBy(()->enroll(connection,new Answers("something else entirely"))).hasMessageContaining("do not match");
             try(var statement=connection.createStatement();var row=statement.executeQuery("SELECT count(*) FROM app.staff_accounts")){row.next();assertThat(row.getInt(1)).isZero();}
         });
     }
