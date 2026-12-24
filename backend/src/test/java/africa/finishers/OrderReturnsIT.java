@@ -24,7 +24,6 @@ class OrderReturnsIT {
     static final String REASON="Customer brought back unopened bags the same week.";
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry registry) throws Exception {
         FoundationIT.isolatedDatabase(registry);
-        registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
 

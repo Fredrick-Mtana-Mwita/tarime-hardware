@@ -42,7 +42,6 @@ class CatalogueAdminIT {
     @Autowired PasswordEncoder passwords;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
         FoundationIT.isolatedDatabase(registry);
-        registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
     }
     List<UUID> shownSamples=List.of();
     @BeforeEach void rememberSamples(){shownSamples=jdbc.queryForList("SELECT id FROM app.products WHERE sample_data AND published AND NOT archived",UUID.class);}
@@ -54,7 +53,7 @@ class CatalogueAdminIT {
 
     StaffPrincipal actor(StaffRole role){
         UUID id=UUID.randomUUID();String name="catalogue-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",id,name,role+" tester",role.name(),passwords.encode("Catalogue integration password 2026!"),role==StaffRole.OWNER?"test-encrypted-placeholder":null);
+        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",id,name,role+" tester",role.name(),passwords.encode("Catalogue integration password 2026!"));
         return new StaffPrincipal(id,name,role+" tester",role,0,false);
     }
     UUID category(boolean published){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.categories(id,slug,name,published) VALUES(?,?,?,?)",id,"cat-"+id,"Catalogue test",published);return id;}

@@ -123,6 +123,54 @@ class CustomerAuthIT {
         assertThat(guesser.post("/api/auth/login",Map.of("phone",neighbour,"password",PASSWORD),true).statusCode()).isEqualTo(200);
     }
 
+    static final String CHANGED="A different testing passphrase 2026!";
+    @Autowired africa.finishers.identity.application.CustomerAccounts customers;
+    String issue(String phone){
+        UUID staff=UUID.randomUUID();jdbc.update("insert into app.staff_accounts(id,username,name,role,password_hash) values (?,?,'Reset helper','SALES','not-a-login-hash')",staff,"reset-"+staff);
+        return customers.issueReset(staff,phone).code();
+    }
+    int reset(Browser browser,String phone,String code,String password) throws Exception {browser.csrf();return browser.post("/api/auth/password-reset",Map.of("phone",phone,"code",code,"newPassword",password),true).statusCode();}
+
+    @Test void aResetCodeWorksOnceReplacesThePasswordAndSignsOutOtherDevices() throws Exception {
+        var device=new Browser();String phone=phone();assertThat(device.register(phone).statusCode()).isEqualTo(201);
+        String old=issue(phone),code=issue(phone);
+        assertThat(jdbc.queryForObject("select code_hash from app.customer_password_resets r join app.customer_accounts c on c.id=r.customer_id where phone=?",String.class,phone)).hasSize(64).doesNotContain(code);
+        var guest=new Browser();
+        for(int i=0;i<11;i++){guest.csrf();guest.post("/api/auth/login",Map.of("phone",phone,"password","forgotten "+i),true);}
+        assertThat(guest.post("/api/auth/password-reset",Map.of("phone",phone,"code",code,"newPassword",CHANGED),false).statusCode()).isEqualTo(403);
+        assertThat(reset(guest,phone,old,CHANGED)).isEqualTo(400);
+        assertThat(reset(guest,phone(),code,CHANGED)).isEqualTo(400);
+        assertThat(reset(guest,phone,code,"short")).isEqualTo(400);
+        assertThat(device.get("/api/auth/me").statusCode()).isEqualTo(200);
+        // The code may be typed in small letters without the dash, and the phone in its local form.
+        assertThat(reset(guest,"0"+phone.substring(4),code.toLowerCase().replace("-"," "),CHANGED)).isEqualTo(204);
+        assertThat(reset(guest,phone,code,PASSWORD)).isEqualTo(400);
+        assertThat(device.get("/api/auth/me").statusCode()).isEqualTo(401);
+        guest.csrf();assertThat(guest.post("/api/auth/login",Map.of("phone",phone,"password",PASSWORD),true).statusCode()).isEqualTo(401);
+        assertThat(guest.post("/api/auth/login",Map.of("phone",phone,"password",CHANGED),true).statusCode()).isEqualTo(200);
+        assertThat(guest.get("/api/auth/me").statusCode()).isEqualTo(200);
+    }
+    @Test void expiredCodesDisabledAccountsAndGuessingAreRefused() throws Exception {
+        var browser=new Browser();String phone=phone();assertThat(browser.register(phone).statusCode()).isEqualTo(201);
+        String code=issue(phone);jdbc.update("update app.customer_password_resets set expires_at=now()-interval '1 second' where customer_id=(select id from app.customer_accounts where phone=?)",phone);
+        assertThat(reset(new Browser(),phone,code,CHANGED)).isEqualTo(400);
+        code=issue(phone);jdbc.update("update app.customer_accounts set active=false where phone=?",phone);
+        assertThat(reset(new Browser(),phone,code,CHANGED)).isEqualTo(400);
+        assertThatThrownBy(()->issue(phone)).isInstanceOfSatisfying(AuthProblem.class,e->assertThat(e.status()).isEqualTo(404));
+        jdbc.update("update app.customer_accounts set active=true where phone=?",phone);
+        for(int i=0;i<8;i++)assertThat(reset(new Browser(),phone,"AAAA-AAA"+(i+2),CHANGED)).isEqualTo(400);
+        assertThat(reset(new Browser(),phone,code,CHANGED)).isEqualTo(429);
+    }
+    @Test void oneCodeUsedTwiceAtTheSameMomentWorksOnlyOnce() throws Exception {
+        var browser=new Browser();String phone=phone();assertThat(browser.register(phone).statusCode()).isEqualTo(201);String code=issue(phone);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            java.util.concurrent.Callable<Boolean> use=()->{start.await();try{customers.resetPassword(phone,code,CHANGED);return true;}catch(AuthProblem e){return false;}};
+            var a=pool.submit(use);var b=pool.submit(use);start.countDown();
+            assertThat(java.util.List.of(a.get(),b.get())).containsExactlyInAnyOrder(true,false);
+        }
+    }
+
     @Test void authenticationThrottleHasAtomicSharedDatabaseLimit() {
         String address="test-"+UUID.randomUUID();
         for(int i=0;i<30;i++)throttle.check(AuthenticationThrottle.Operation.LOGIN,address);

@@ -9,7 +9,7 @@ export async function staffSession(signal?: AbortSignal): Promise<Staff | null> 
   catch (error) { if (error instanceof ApiError && [401, 403].includes(error.status)) return null; throw error }
 }
 export async function staffWrite<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
-  if (!/^\/api\/staff\/(auth\/(login|logout|password)|inventory\/receipts|fulfilment\/[0-9a-f-]+|accounts(\/[0-9a-f-]+)?|catalogue\/(products(\/[0-9a-f-]{36}(\/(publish|unpublish|archive|restore|photos|variants(\/[0-9a-f-]{36}(\/price)?)?))?)?|price-changes\/[0-9a-f-]{36}\/(approve|reject)|samples\/archive)|orders\/[0-9a-f-]+\/(confirm|reject|cancel)|finance\/(orders\/[0-9a-f-]{36}\/(payments|adjustments)|adjustments\/[0-9a-f-]{36}\/(approve|reject))|notifications\/[0-9a-f-]+\/read)$/.test(path)) throw new Error('Unsupported staff operation')
+  if (!/^\/api\/staff\/(auth\/(login|logout|password)|inventory\/receipts|fulfilment\/[0-9a-f-]+|accounts(\/[0-9a-f-]+(\/password)?)?|customers\/reset-code|catalogue\/(products(\/[0-9a-f-]{36}(\/(publish|unpublish|archive|restore|photos|variants(\/[0-9a-f-]{36}(\/price)?)?))?)?|price-changes\/[0-9a-f-]{36}\/(approve|reject)|samples\/archive)|orders\/[0-9a-f-]+\/(confirm|reject|cancel)|finance\/(orders\/[0-9a-f-]{36}\/(payments|adjustments)|adjustments\/[0-9a-f-]{36}\/(approve|reject))|notifications\/[0-9a-f-]+\/read)$/.test(path)) throw new Error('Unsupported staff operation')
   if (isClientPreview) throw new StaffError(405, previewMessage)
   const csrf = await getJson('/api/security/csrf') as { headerName: string; token: string }
   if (csrf.headerName !== 'X-CSRF-TOKEN' || typeof csrf.token !== 'string') throw new Error('Unable to establish a secure session')
@@ -39,7 +39,7 @@ export async function staffUpload<T>(path: string, file: Blob): Promise<T> {
 }
 export function staffError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return 'Staff sign-in details or verification code are incorrect, or your access changed. Please sign in again.'
+    if (error.status === 401) return 'Staff sign-in details are incorrect, or your access changed. Please sign in again.'
     if (error.status === 403) return 'This action is not available for your session. Refresh your sign-in status and retry.'
     if (error.status === 413) return error instanceof StaffError && error.detail ? error.detail : 'The file is too large.'
     if (error.status === 429) return 'Too many attempts. Wait up to 15 minutes before trying again.'

@@ -6,7 +6,7 @@ React/TypeScript frontend and Java/Spring Boot backend in one IntelliJ-friendly 
 
 ## Current implementation
 
-Named staff sign-in, Owner authenticator/offline codes, staff account management, the redesigned staff workspace and Owner/Sales order confirmation are implemented. Owner and Inventory can receive stock separately at Tarime or Mwanza and review immutable receipt history. See [stock receiving](docs/stock-receiving.md) and [private first Owner setup](docs/staff-access.md); there is no default staff password.
+Named staff sign-in with username and password, staff account management, the redesigned staff workspace and Owner/Sales order confirmation are implemented. Owner and Inventory can receive stock separately at Tarime or Mwanza and review immutable receipt history. See [stock receiving](docs/stock-receiving.md) and [private first Owner setup](docs/staff-access.md); there is no default staff password.
 
 Guest carts, branch-selected delivery/pickup checkout, pending order requests, private My orders and customer in-app updates are available. See [customer order behavior, API and remaining work](docs/customer-orders.md). Restart **Full Stack - local** in IntelliJ after backend changes to apply V8. Submission checks prices/availability; shop confirmation records customer agreement and atomically reserves stock at the selected branch.
 
@@ -21,7 +21,7 @@ The first catalogue slice is implemented: homepage, search/category/price/availa
 - Isolated local development/test databases, separate application users, and cross-database access checks.
 - Frontend unit/build/lint checks, browser smoke tests, backend architecture and PostgreSQL integration tests.
 
-Customer verification/recovery, staff recovery/renewal beyond offline codes, catalogue editing, order confirmation/revisions, stock operations, financial workflows, and all five 3D experiences are subsequent feature work. Declaring a module boundary does not implement its business workflows.
+Customer contact verification, catalogue editing, order confirmation/revisions, stock operations, financial workflows, and all five 3D experiences are subsequent feature work. Declaring a module boundary does not implement its business workflows.
 
 ## Open in IntelliJ
 

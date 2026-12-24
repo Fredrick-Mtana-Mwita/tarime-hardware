@@ -16,7 +16,7 @@ No account here asks for a card. If any step asks for a card or a paid plan, sto
 
 ## 1. Create the database (Neon)
 
-1. Sign up at neon.com (no card). Create a project; pick the newest Postgres version offered that is 16 or higher.
+1. Sign up at neon.com (no card). Create a project; choose AWS Europe (Frankfurt), the same region as `render.yaml`, and Postgres 16, the version of the backup tool on the project PC.
 2. Create a database and a **non-owner application role** if Neon lets you; otherwise use the default role. Do not use a superuser-style role for the app if you can avoid it.
 3. Press **Connect** and copy the connection string (it starts with `postgresql://`). Keep it private. The next step turns it into the settings Render needs.
 
@@ -28,19 +28,19 @@ Run this in a private terminal on your own computer:
 .\scripts\setup-production-owner.ps1
 ```
 
-It asks for the connection string (hidden while you paste it), prepares the empty database, and creates the Owner with a password, an authenticator entry and ten recovery codes. At the end it shows the exact values to enter in Render:
-`FPA_DB_URL`, `FPA_DB_USER` and `FPA_STAFF_MFA_KEY`. The database password is the one inside your Neon connection string.
+It asks for the connection string (hidden while you paste it), prepares the empty database, and creates the Owner with a username and password. At the end it shows the exact values to enter in Render:
+`FPA_DB_URL` and `FPA_DB_USER`. The database password is the one inside your Neon connection string.
 
 - It accepts only Neon addresses, checks the server's certificate, uses the direct (non-pooled) address, and writes nothing to disk.
-- Keep `FPA_STAFF_MFA_KEY` in a password manager. If it is lost or changed, no staff authenticator works any more.
-- If staff accounts already exist it stops and changes nothing. Any mistake before the final `SAVED` creates no Owner; run it again.
+- Choose a long password used nowhere else. The password alone protects the Owner account. If it is forgotten, run `.\scripts\reset-owner-password.ps1 -Live`.
+- If staff accounts already exist it stops and changes nothing. If the two passwords do not match, no Owner is created; run it again.
 
 ## 3. Create the services (Render)
 
 1. Sign up at render.com (no card). Connect the GitHub account `eddiefad` or `Fredrick-Mtana-Mwita`, whichever owns the repo being deployed.
 2. New, then **Blueprint**, pick `Fredrick-Mtana-Mwita/tarime-hardware`, branch `main`. Render reads `render.yaml` and proposes two services: `tarime-api` and `tarime-hardware`.
 3. When asked for the secret values of `tarime-api`, type them into Render's form only:
-   `FPA_DB_URL`, `FPA_DB_USER`, `FPA_DB_PASSWORD`, `FPA_STAFF_MFA_KEY`.
+   `FPA_DB_URL`, `FPA_DB_USER`, `FPA_DB_PASSWORD`.
 4. Apply. The first backend build takes several minutes. On first start Flyway creates the schema if step 2 has not already done so. Production does **not** load the sample catalogue.
 5. Check the backend address Render assigned. `render.yaml` assumes `https://tarime-api.onrender.com`. If the real address differs (a name clash adds a suffix), edit the `destination` of the `/api/*` rewrite in `render.yaml`, commit, and redeploy the site.
 6. Open the static site address. The storefront should load and the catalogue request (`/api/products`) should return JSON, not a Render error page.

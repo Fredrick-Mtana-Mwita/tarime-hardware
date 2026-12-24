@@ -18,7 +18,7 @@ export async function session(signal?: AbortSignal): Promise<Customer | null> {
 
 // Fetch a fresh session CSRF token for each explicit mutation. Never store credentials/tokens in localStorage.
 export async function authPost(path: string, body: unknown): Promise<unknown> {
-  if (!['/api/auth/register', '/api/auth/login', '/api/auth/logout'].includes(path)) throw new Error('Unsupported account operation')
+  if (!['/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/password-reset'].includes(path)) throw new Error('Unsupported account operation')
   if (isClientPreview) throw new ApiError(405)
   const csrf = await getJson('/api/security/csrf')
   if (!csrf || typeof csrf !== 'object' || !('headerName' in csrf) || csrf.headerName !== 'X-CSRF-TOKEN'

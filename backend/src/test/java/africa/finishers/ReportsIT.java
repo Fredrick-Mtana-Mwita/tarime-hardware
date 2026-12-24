@@ -1,8 +1,6 @@
 package africa.finishers;
 
 import africa.finishers.identity.domain.StaffRole;
-import africa.finishers.identity.domain.Totp;
-import africa.finishers.identity.infrastructure.StaffSecretVault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -32,14 +30,12 @@ class ReportsIT {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
-    @Autowired StaffSecretVault vault;
     @Autowired Clock clock;
     static final JsonMapper JSON=JsonMapper.builder().build();
     static final String PASSWORD="Reports test passphrase 2026!";
     static final String TODAY=LocalDate.now(ZoneId.of("Africa/Dar_es_Salaam")).toString();
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry registry) throws Exception {
         FoundationIT.isolatedDatabase(registry);
-        registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
 
@@ -53,12 +49,11 @@ class ReportsIT {
         }
     }
     Browser staff(StaffRole role) throws Exception {
-        UUID id=UUID.randomUUID();byte[] secret=role==StaffRole.OWNER?Totp.newSecret():null;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",
-                id,"reports-"+id,"Reports "+role,role.name(),passwords.encode(PASSWORD),secret==null?null:vault.encrypt(id,secret));
+        UUID id=UUID.randomUUID();
+        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",
+                id,"reports-"+id,"Reports "+role,role.name(),passwords.encode(PASSWORD));
         var b=new Browser();b.id=id;b.csrf=JSON.readTree(b.get("/api/security/csrf").body()).get("token").asText();
-        String code=secret==null?"":Totp.code(secret,clock.instant().getEpochSecond()/30,6);
-        assertThat(b.post("/api/staff/auth/login",Map.of("username","reports-"+id,"password",PASSWORD,"code",code)).statusCode()).isEqualTo(200);
+        assertThat(b.post("/api/staff/auth/login",Map.of("username","reports-"+id,"password",PASSWORD)).statusCode()).isEqualTo(200);
         b.csrf=JSON.readTree(b.get("/api/security/csrf").body()).get("token").asText();return b;
     }
     record Fixture(UUID order,UUID variant){}

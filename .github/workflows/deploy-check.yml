@@ -40,8 +40,7 @@ jobs:
           docker run -d --name db --network shop -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=ephemeral-ci-only -e POSTGRES_DB=shop postgres:17
           for attempt in $(seq 1 30); do docker exec db pg_isready -h 127.0.0.1 -U shop && break; sleep 1; done
           docker run -d --name api --network shop -p 127.0.0.1:8080:8080 --memory=512m --memory-swap=512m --cpus=0.1 \
-            -e FPA_DB_URL=jdbc:postgresql://db:5432/shop -e FPA_DB_USER=shop -e FPA_DB_PASSWORD=ephemeral-ci-only \
-            -e FPA_STAFF_MFA_KEY="$(head -c 32 /dev/urandom | base64)" -e FPA_STAFF_RECOVERY_ENABLED=true tarime-api
+            -e FPA_DB_URL=jdbc:postgresql://db:5432/shop -e FPA_DB_USER=shop -e FPA_DB_PASSWORD=ephemeral-ci-only tarime-api
       - name: Check the running server
         run: python3 deploy/check/smoke.py
       - name: Server log and memory

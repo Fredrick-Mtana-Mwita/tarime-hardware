@@ -29,6 +29,9 @@ public class CustomerAuthController {
     public record Login(@NotBlank @Size(max=40) String phone,@NotNull @Size(max=128) String password){
         @Override public String toString(){return "Login[redacted]";}
     }
+    public record PasswordReset(@NotBlank @Size(max=40) String phone,@NotBlank @Size(max=20) String code,@NotNull @Size(min=12,max=128) String newPassword){
+        @Override public String toString(){return "PasswordReset[redacted]";}
+    }
     private final CustomerAccounts accounts;
     private final AuthenticationThrottle throttle;
     private final ClientAddress addresses;
@@ -56,11 +59,22 @@ public class CustomerAuthController {
         authenticate(phone,body.password(),request,response);
         return accounts.profile(phone);
     }
+    @PostMapping("/password-reset") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody PasswordReset body,HttpServletRequest request){
+        throttle.check(AuthenticationThrottle.Operation.PASSWORD_RESET,addresses.of(request));
+        String phone;
+        try{phone=PhoneNumber.normalize(body.phone());}catch(IllegalArgumentException exception){throw new AuthProblem(400,"The phone number or reset code is incorrect, or the code has expired.");}
+        throttle.check(AuthenticationThrottle.Operation.ACCOUNT_PASSWORD_RESET,phone);
+        accounts.resetPassword(phone,body.code(),body.newPassword());
+        // Someone who forgot a password has usually used up their sign-in attempts too.
+        throttle.clear(AuthenticationThrottle.Operation.CUSTOMER_ACCOUNT_LOGIN,phone);
+    }
     private void authenticate(String phone,String password,HttpServletRequest request,HttpServletResponse response){
-        Authentication authentication;
+        Authentication authentication;var stored=accounts.credentials(phone);
         try{authentication=manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(phone,password));}
         catch(AuthenticationException exception){throw new AuthProblem(401,"Phone number or password is incorrect");}
         sessions.onAuthentication(authentication,request,response);
+        request.getSession(true).setAttribute(CustomerAccounts.SESSION_VERSION,stored.sessionVersion());
         var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);contexts.saveContext(context,request,response);
     }

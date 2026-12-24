@@ -1,14 +1,10 @@
 package africa.finishers.identity.application;
 
 import africa.finishers.identity.domain.StaffRole;
-import africa.finishers.identity.domain.Totp;
-import africa.finishers.identity.domain.RecoveryCodes;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.Clock;
 import java.util.*;
 
 @Service
@@ -17,31 +13,20 @@ public class StaffAccounts {
     public record ManagedAccount(Profile profile,boolean active,long revision) {}
     private final StaffRepository repository;
     private final PasswordEncoder passwords;
-    private final StaffSecrets secrets;
-    private final Clock clock;
     private final String dummyHash;
-    private final boolean recoveryEnabled;
-    public StaffAccounts(StaffRepository repository,PasswordEncoder passwords,StaffSecrets secrets,Clock clock,@Value("${FPA_STAFF_RECOVERY_ENABLED:false}") boolean recoveryEnabled){
-        this.repository=repository;this.passwords=passwords;this.secrets=secrets;this.clock=clock;
+    public StaffAccounts(StaffRepository repository,PasswordEncoder passwords){
+        this.repository=repository;this.passwords=passwords;
         this.dummyHash=passwords.encode(UUID.randomUUID().toString());
-        this.recoveryEnabled=recoveryEnabled;
     }
     public static String username(String value){return value==null?"":value.strip().toLowerCase(Locale.ROOT);}
     public static Profile profile(StaffPrincipal p){return new Profile(p.id(),p.username(),p.name(),p.role(),p.passwordChangeRequired());}
-    private AuthProblem invalid(){return new AuthProblem(401,"Staff sign-in details or verification code are incorrect.");}
+    private AuthProblem invalid(){return new AuthProblem(401,"Staff sign-in details are incorrect.");}
     @Transactional(timeout=20)
-    public StaffPrincipal login(String login,String password,String code){
+    public StaffPrincipal login(String login,String password){
         var stored=repository.findUsername(username(login),true).orElse(null);
         boolean matches=passwords.matches(password,stored==null?dummyHash:stored.passwordHash());
         if(stored==null||!stored.active()||!matches)throw invalid();
-        long step=-1;
-        if(stored.profile().role()==StaffRole.OWNER){
-            byte[] secret=secrets.decrypt(stored.profile().id(),stored.encryptedSecret());
-            try{step=Totp.match(secret,code,clock.instant().getEpochSecond(),stored.lastStep());}
-            finally{Arrays.fill(secret,(byte)0);}
-            if(step<0){String hash=RecoveryCodes.hash(code);if(!recoveryEnabled||hash==null||!repository.consumeRecovery(stored.profile().id(),hash))throw invalid();}
-        }
-        repository.recordLogin(stored,step);return stored.profile();
+        repository.recordLogin(stored);return stored.profile();
     }
     @Transactional(readOnly=true)
     public boolean current(StaffPrincipal principal){
@@ -84,9 +69,20 @@ public class StaffAccounts {
     public ManagedAccount change(StaffPrincipal actor,UUID id,long revision,String rawName,StaffRole role,boolean active){
         require(actor,StaffRole.OWNER);
         var stored=repository.findId(id,true).orElseThrow(()->new AuthProblem(404,"Staff account not found."));
-        if(stored.profile().role()==StaffRole.OWNER||role==StaffRole.OWNER)throw new AuthProblem(409,"Owner enrollment and recovery cannot be changed through staff role editing.");
+        if(stored.profile().role()==StaffRole.OWNER||role==StaffRole.OWNER)throw new AuthProblem(409,"The Owner account cannot be changed through staff role editing.");
         if(role==null||revision!=stored.profile().version())throw new AuthProblem(409,"This staff account changed. Reload it before editing.");
         repository.changeAccess(actor.id(),id,validName(rawName),role,active);
+        var changed=repository.findId(id,false).orElseThrow();return new ManagedAccount(profile(changed.profile()),changed.active(),changed.profile().version());
+    }
+    /** Replaces a forgotten staff password. The temporary one must be changed at the next sign-in. */
+    @Transactional(timeout=20)
+    public ManagedAccount resetPassword(StaffPrincipal actor,UUID id,long revision,String temporaryPassword){
+        require(actor,StaffRole.OWNER);
+        var stored=repository.findId(id,true).orElseThrow(()->new AuthProblem(404,"Staff account not found."));
+        if(stored.profile().role()==StaffRole.OWNER)throw new AuthProblem(409,"The Owner password is reset with the private script on the shop computer.");
+        if(revision!=stored.profile().version())throw new AuthProblem(409,"This staff account changed. Reload it before editing.");
+        validatePassword(temporaryPassword);
+        repository.resetPassword(actor.id(),id,passwords.encode(temporaryPassword));
         var changed=repository.findId(id,false).orElseThrow();return new ManagedAccount(profile(changed.profile()),changed.active(),changed.profile().version());
     }
     private String validName(String value){
