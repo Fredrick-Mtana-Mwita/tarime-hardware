@@ -1,5 +1,6 @@
 package africa.finishers;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,13 +24,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @org.springframework.test.context.jdbc.Sql("classpath:db/dev/R__sample_catalogue.sql")
-class FoundationIT {
+public class FoundationIT {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
 
     @DynamicPropertySource
-    static void isolatedDatabase(DynamicPropertyRegistry registry) throws IOException {
+    public static void isolatedDatabase(DynamicPropertyRegistry registry) throws IOException {
         Properties properties = new Properties();
         Path file = Files.exists(Path.of(".env.test")) ? Path.of(".env.test") : Path.of("backend/.env.test");
         try (var reader = Files.newBufferedReader(file)) { properties.load(reader); }
@@ -43,6 +44,13 @@ class FoundationIT {
         registry.add("spring.datasource.username", () -> user);
         registry.add("spring.datasource.password", () -> properties.getProperty("FPA_TEST_DB_PASSWORD"));
         registry.add("spring.config.import", () -> "");
+    }
+
+    /** The sample script adds missing rows only, so also show archived samples and hide other suites' leftovers. */
+    @BeforeEach
+    void showOnlyTheSampleCatalogue() {
+        jdbc.update("update app.products set archived=false,published=true where sample_data and sku like 'FPA-SAMPLE-%'");
+        jdbc.update("update app.categories set published=false where slug like 'staff-test-%' or slug like 'cat-%'");
     }
 
     private HttpResponse<String> get(String path) throws Exception {

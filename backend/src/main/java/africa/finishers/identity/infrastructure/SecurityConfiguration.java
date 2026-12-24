@@ -46,7 +46,7 @@ public class SecurityConfiguration {
                 .requestMatchers("/api/staff/catalogue/**").hasAnyRole("OWNER","INVENTORY")
                 .requestMatchers(HttpMethod.GET, "/api/system/info", "/api/security/csrf",
                         "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
-                .requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/login","/api/auth/password-reset").permitAll()
                 .requestMatchers(HttpMethod.POST,"/api/staff/auth/login").permitAll()
                 .requestMatchers(HttpMethod.GET,"/api/staff/me").hasAnyRole("STAFF","STAFF_PASSWORD_CHANGE")
                 .requestMatchers(HttpMethod.POST,"/api/staff/auth/password","/api/staff/auth/logout").hasAnyRole("STAFF","STAFF_PASSWORD_CHANGE")
@@ -56,6 +56,8 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET,"/api/staff/accounts").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST,"/api/staff/accounts").hasRole("OWNER")
                 .requestMatchers(HttpMethod.PUT,"/api/staff/accounts/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST,"/api/staff/accounts/*/password").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST,"/api/staff/customers/reset-code").hasAnyRole("OWNER","SALES")
                 .requestMatchers("/api/staff/finance/**").hasAnyRole("OWNER","SALES")
                 .requestMatchers(HttpMethod.GET,"/api/staff/reports/**").hasAnyRole("OWNER","SALES","INVENTORY")
                 .requestMatchers(HttpMethod.GET,"/api/staff/orders","/api/staff/orders/*","/api/staff/notifications").hasAnyRole("OWNER","SALES")

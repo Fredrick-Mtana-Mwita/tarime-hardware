@@ -1,25 +1,18 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { readFileSync, existsSync } from 'node:fs'
-import { createHmac, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 
 const file = process.env.FPA_STAFF_TEST_FIXTURES || ''
 const enabled = !!file && existsSync(file) && process.env.FPA_BACKEND_PORT === '18080' && process.env.FPA_FRONTEND_PORT === '15173'
-const fixtures = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { owner: string; ownerSecret: string; sales: string; inventory: string; delivery: string; password: string; orderId: string; contactName: string } : null
+const fixtures = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { owner: string; sales: string; inventory: string; delivery: string; password: string; orderId: string; contactName: string } : null
 test.skip(!enabled, 'Staff journeys require explicitly configured isolated test fixtures; never use real staff credentials.')
 const privatePassword = 'My private browser staff passphrase 2026!'
-function totp(base32: string) {
-  let bits = 0, buffer = 0; const bytes: number[] = []
-  for (const c of base32) { buffer = (buffer << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c); bits += 5; if (bits >= 8) { bits -= 8; bytes.push((buffer >> bits) & 255) } }
-  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)))
-  const hash = createHmac('sha1', Buffer.from(bytes)).update(counter).digest(), offset = hash[19] & 15
-  return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0')
-}
-async function login(page: Page, username: string, password: string, code = '') {
+async function login(page: Page, username: string, password: string) {
   await page.goto('/#/staff/login')
   await page.getByLabel('Staff username', { exact: true }).fill(username)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  if (code) await page.getByLabel('Authenticator or recovery code', { exact: false }).fill(code)
+  await expect(page.locator('form[aria-label="Staff sign-in"] input')).toHaveCount(2)
   const response = page.waitForResponse(r => r.url().endsWith('/api/staff/auth/login') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Sign in to staff workspace' }).click()
   expect((await response).status()).toBe(200)
@@ -32,15 +25,15 @@ async function changePassword(page: Page, current: string) {
   const response = page.waitForResponse(r => r.url().endsWith('/api/staff/auth/password') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Save private password', exact: true }).click()
   expect((await response).status()).toBe(200)
-  await expect(page.getByRole('heading', { name: 'Ready for the next build.', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to your workspace.', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Pending requests', exact: true }).click()
 }
 
 test('Owner reviews requests, creates named staff and revokes a signed-in role without exposing stock actions', async ({ page, browser }, info) => {
   test.setTimeout(90000)
   const f = fixtures!
-  await login(page, f.owner, f.password, totp(f.ownerSecret))
-  await expect(page.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+  await login(page, f.owner, f.password)
+  await expect(page.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
   await expect(page.locator('.workspace-stats')).toBeVisible()
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 })
@@ -82,7 +75,7 @@ test('Owner reviews requests, creates named staff and revokes a signed-in role w
   expect((await changed).status()).toBe(200)
   expect((await other.request.get('/api/staff/orders')).status()).toBe(401)
   await login(other, username, privatePassword)
-  await expect(other.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+  await expect(other.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
   expect((await other.request.get('/api/staff/orders')).status()).toBe(403)
   await account.getByLabel('Active account', { exact: true }).uncheck()
   const disabled = page.waitForResponse(r => r.url().includes('/api/staff/accounts/') && r.request().method() === 'PUT')
@@ -114,7 +107,7 @@ test('Inventory and Delivery do not request or reveal customer order data', asyn
   const f = fixtures!
   for (const username of [f.inventory, f.delivery]) {
     await login(page, username, f.password)
-    await expect(page.getByRole('heading', { name: 'Ready for the next build.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Pending requests', exact: true })).toHaveCount(0)
     expect((await page.request.get('/api/staff/orders/' + f.orderId)).status()).toBe(403)
     expect((await page.request.get('/api/staff/notifications')).status()).toBe(403)
@@ -136,4 +129,69 @@ test('staff login network failures retain a retryable form without a fake sessio
   await expect(page.getByRole('heading', { name: 'Staff sign-in', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in to staff workspace' })).toBeEnabled()
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({})
+})
+
+test('a customer who forgot their password gets a code from the Owner and staff passwords can be reset', async ({ page, browser }, info) => {
+  test.setTimeout(90000)
+  const f = fixtures!, phone = '+2557' + Math.floor(Math.random() * 100000000).toString().padStart(8, '0'), changed = 'My replacement customer passphrase 2026!'
+  const context = await browser.newContext(), customer = await context.newPage()
+  await customer.goto('/#/register')
+  await customer.getByLabel('Full name', { exact: true }).fill('Neema Forgetful')
+  await customer.getByLabel('Phone number', { exact: true }).fill(phone)
+  await customer.getByLabel('Password', { exact: true }).fill(f.password)
+  await customer.getByRole('button', { name: 'Create account', exact: true }).click()
+  await expect(customer.getByRole('heading', { name: 'Welcome, Neema Forgetful' })).toBeVisible()
+  await customer.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await customer.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(customer.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  for (const width of [1280, 320]) {
+    await customer.setViewportSize({ width, height: 850 })
+    expect(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await customer.screenshot({ path: info.outputPath(`forgot-${width}.png`), fullPage: true, animations: 'disabled' })
+  }
+  await customer.getByLabel('Phone number', { exact: true }).fill(phone)
+  await customer.getByLabel('New password', { exact: true }).fill(changed)
+  await customer.getByLabel('Reset code', { exact: true }).fill('AAAA-AAAA')
+  await customer.getByRole('button', { name: 'Save new password' }).click()
+  await expect(customer.getByRole('alert')).toContainText('reset code is incorrect')
+  await login(page, f.owner, f.password)
+  await page.getByRole('link', { name: 'Customer help', exact: true }).click()
+  await page.getByLabel('Customer phone number', { exact: true }).fill(phone)
+  await page.getByRole('button', { name: 'Create reset code' }).click()
+  await expect(page.locator('.reset-issued')).toContainText('Neema Forgetful')
+  const code = await page.locator('.reset-code').innerText()
+  await page.screenshot({ path: info.outputPath('customer-help.png'), fullPage: true, animations: 'disabled' })
+  await customer.getByLabel('Reset code', { exact: true }).fill(code.toLowerCase())
+  await customer.getByRole('button', { name: 'Save new password' }).click()
+  await expect(customer.getByRole('heading', { name: 'Welcome, Neema Forgetful' })).toBeVisible()
+  await context.close()
+  // The Owner replaces a forgotten staff password. Repeated runs leave hundreds of staff in the test database, so draw only this one.
+  const username = 'forgot-' + randomUUID()
+  await page.route('**/api/staff/accounts', async route => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch(), accounts = await response.json() as { profile: { username: string } }[]
+    await route.fulfill({ response, json: accounts.filter(account => account.profile.username === username) })
+  })
+  await page.getByRole('link', { name: 'Staff accounts', exact: true }).click()
+  await page.getByLabel('Full name', { exact: true }).fill('Forgetful Stock')
+  await page.getByLabel('Username', { exact: true }).fill(username)
+  await page.getByLabel('Role', { exact: true }).first().selectOption('INVENTORY')
+  await page.getByLabel('Temporary password', { exact: true }).fill(f.password)
+  await page.getByRole('button', { name: 'Create staff account', exact: true }).click()
+  await expect(page.locator('.staff-success')).toContainText('Staff account created')
+  await page.getByLabel('Find staff by name or username').fill(username)
+  const account = page.locator('.staff-account').filter({ hasText: username })
+  await account.getByText('Reset password', { exact: true }).click()
+  await account.getByLabel('New temporary password', { exact: true }).fill('A new temporary passphrase 2026!')
+  await account.screenshot({ path: info.outputPath('staff-reset.png'), animations: 'disabled' })
+  await account.getByRole('button', { name: 'Set temporary password' }).click()
+  await expect(page.getByText('Temporary password set for Forgetful Stock', { exact: false })).toBeVisible()
+  const other = await browser.newContext(), staffPage = await other.newPage()
+  await staffPage.goto('/#/staff/login')
+  await staffPage.getByText('Forgot password?', { exact: true }).click()
+  await expect(staffPage.getByText('ask the Owner for a new temporary password', { exact: false })).toBeVisible()
+  await staffPage.screenshot({ path: info.outputPath('staff-login-forgot.png'), animations: 'disabled' })
+  await login(staffPage, username, 'A new temporary passphrase 2026!')
+  await expect(staffPage.getByRole('heading', { name: 'Choose your private password' })).toBeVisible()
+  await other.close()
 })
