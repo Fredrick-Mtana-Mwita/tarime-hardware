@@ -9,6 +9,7 @@ Customer registration, phone/password sign-in, sign-out, session restoration and
 | `GET /api/security/csrf` | Public session | Fresh masked CSRF token and expected header name |
 | `POST /api/auth/register` | Public, CSRF-protected and rate-limited | Creates a customer and signs it in; 201 with safe profile |
 | `POST /api/auth/login` | Public, CSRF-protected and rate-limited | Authenticates phone/password; 200 with safe profile |
+| `POST /api/auth/password-reset` | Public, CSRF-protected and rate-limited | Phone, one-time code from the shop and new password; 204 |
 | `GET /api/auth/me` | Customer session | Current principal's profile only; 401 when anonymous |
 | `POST /api/auth/logout` | Customer session, CSRF-protected | Invalidates the session; 204 |
 
@@ -30,7 +31,7 @@ Session storage is currently process-local. Restarting the backend signs custome
 
 ## Explicitly unfinished
 
-Customer contact verification remains false for new accounts; no external verification is simulated. Channel selection and customer password recovery remain later work. Named staff/Owner second-factor access is now separate and implemented: see [staff setup](staff-access.md). Registered, active, signed-in customers can submit pending requests through [checkout and My Orders](customer-orders.md), without implying verified contact or shop approval.
+Customer contact verification remains false for new accounts; no external verification is simulated. Forgotten passwords are reset with a one-time code from the shop: see [staff access](staff-access.md#forgotten-passwords). Named staff/Owner second-factor access is now separate and implemented: see [staff setup](staff-access.md). Registered, active, signed-in customers can submit pending requests through [checkout and My Orders](customer-orders.md), without implying verified contact or shop approval.
 
 ## Evidence
 

@@ -16,7 +16,7 @@ WORKDIR /app
 COPY --from=build /src/backend/target/finishers-backend-*.jar app.jar
 USER app
 # The prod profile: secure cookies, no sample data, no .env file import.
-# Secrets (database, MFA key) come only from environment variables set on the host.
+# Secrets (the database password) come only from environment variables set on the host.
 ENV SPRING_PROFILES_ACTIVE=prod \
     FPA_SERVER_ADDRESS=0.0.0.0 \
     FPA_SERVER_PORT=8080 \

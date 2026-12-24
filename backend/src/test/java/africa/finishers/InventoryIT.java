@@ -30,11 +30,10 @@ class InventoryIT {
     static final String PASSWORD="Inventory integration password 2026!";
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
         FoundationIT.isolatedDatabase(registry);
-        registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
     }
     StaffPrincipal actor(StaffRole role){
         UUID id=UUID.randomUUID();String name="stock-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",id,name,"Stock tester",role.name(),passwords.encode(PASSWORD),role==StaffRole.OWNER?"test-encrypted-placeholder":null);
+        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",id,name,"Stock tester",role.name(),passwords.encode(PASSWORD));
         return new StaffPrincipal(id,name,"Stock tester",role,0,false);
     }
     UUID variant(boolean fractional){

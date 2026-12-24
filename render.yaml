@@ -6,6 +6,7 @@ services:
     name: tarime-api
     runtime: docker
     plan: free
+    region: frankfurt # Same place as the Neon database. It cannot be changed after creation.
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /actuator/health/readiness
@@ -21,10 +22,6 @@ services:
         sync: false
       - key: FPA_DB_PASSWORD
         sync: false
-      - key: FPA_STAFF_MFA_KEY
-        sync: false
-      - key: FPA_STAFF_RECOVERY_ENABLED
-        value: "true"
       # Login limits per visitor: set the count after checking the live log, then turn the log off.
       # See "Set the login limits for Render" in docs/deployment.md.
       - key: FPA_PROXY_TRUSTED_COUNT

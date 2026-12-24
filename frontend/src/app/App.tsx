@@ -28,6 +28,7 @@ import { CheckoutPage } from '../features/orders/CheckoutPage'
 import { MyOrdersPage, OrderDetailPage, OrderReceiptPage } from '../features/orders/OrderPages'
 import { StaffApp } from '../features/staff/StaffApp'
 import { DesignPage } from '../features/design/DesignPage'
+import { ForgotPasswordPage } from '../features/identity/ForgotPasswordPage'
 
 const subscribe = (notify: () => void) => { window.addEventListener('hashchange', notify); return () => window.removeEventListener('hashchange', notify) }
 const snapshot = () => window.location.hash || '#/'
@@ -47,11 +48,11 @@ export function App() { const t = useT();
     const q = String(new FormData(event.currentTarget).get('q') || '').trim()
     window.location.hash = '#/shop?' + new URLSearchParams(q ? { q } : {}).toString()
   }
-  if (isClientPreview && ['/checkout', '/account', '/orders', '/staff/password', '/staff/accounts'].includes(path)) return <PreviewUnavailable />
+  if (isClientPreview && ['/checkout', '/account', '/orders', '/staff/password', '/staff/accounts', '/staff/customers', '/forgot-password'].includes(path)) return <PreviewUnavailable />
   if (path === '/staff' || path.startsWith('/staff/')) return <StaffApp path={path} query={params} />
-  if (path === '/login' || path === '/register') {
+  if (path === '/login' || path === '/register' || path === '/forgot-password') {
     return <main id="main" className="auth-shell" tabIndex={-1}>
-      <AuthPage mode={path === '/login' ? 'login' : 'register'} next={params.get('next')} />
+      {path === '/forgot-password' ? <ForgotPasswordPage /> : <AuthPage mode={path === '/login' ? 'login' : 'register'} next={params.get('next')} />}
       <div className="auth-language"><LanguageSwitch /></div>
     </main>
   }

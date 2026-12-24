@@ -19,7 +19,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/staff")
 public class StaffAuthController {
-    public record Login(@NotBlank @Size(max=60) String username,@NotNull @Size(max=128) String password,@Size(max=80) String code){
+    public record Login(@NotBlank @Size(max=60) String username,@NotNull @Size(max=128) String password){
         @Override public String toString(){return "StaffLogin[redacted]";}
     }
     public record PasswordChange(@NotNull @Size(max=128) String currentPassword,@NotNull @Size(min=12,max=128) String newPassword){
@@ -47,7 +47,7 @@ public class StaffAuthController {
     public StaffAccounts.Profile login(@Valid @RequestBody Login login,HttpServletRequest request,HttpServletResponse response){
         throttle.check(AuthenticationThrottle.Operation.STAFF_LOGIN,addresses.of(request));
         throttle.check(AuthenticationThrottle.Operation.STAFF_ACCOUNT_LOGIN,StaffAccounts.username(login.username()));
-        var principal=staff.login(login.username(),login.password(),login.code());signIn(principal,request,response);return StaffAccounts.profile(principal);
+        var principal=staff.login(login.username(),login.password());signIn(principal,request,response);return StaffAccounts.profile(principal);
     }
     @GetMapping("/me")
     public StaffAccounts.Profile me(Authentication auth){return StaffAccounts.profile(principal(auth));}

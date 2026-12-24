@@ -12,7 +12,7 @@ Free hosting gives no managed backups. Take your own, before every release and a
 3. Run `.\scripts\backup-db.ps1`.
 4. Copy the backup to a second place (another computer or private cloud drive). A backup only on the same PC is not a backup.
 
-The dump contains customer and staff data, password hashes and encrypted authenticator secrets. Keep it private, never commit it, and delete old copies you no longer need.
+The dump contains customer and staff data and password hashes. Keep it private, never commit it, and delete old copies you no longer need.
 
 `pg_dump` must be the same version as the server or newer. Neon's current server version is shown in its dashboard.
 
@@ -21,7 +21,6 @@ The dump contains customer and staff data, password hashes and encrypted authent
 1. Create a new Neon project or branch and copy its direct connection string.
 2. `pg_restore --no-owner --dbname "<new connection string>" <backup file>` (the script writes custom-format dumps).
 3. Set `FPA_DB_URL`, `FPA_DB_USER` and `FPA_DB_PASSWORD` on the Render backend to the new database and redeploy.
-4. Keep the same `FPA_STAFF_MFA_KEY`. A different key makes stored authenticator secrets unreadable.
 
 ## Practise once before launch
 

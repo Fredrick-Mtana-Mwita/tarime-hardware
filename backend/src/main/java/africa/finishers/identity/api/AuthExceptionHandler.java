@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
-@RestControllerAdvice(assignableTypes={CustomerAuthController.class,StaffAuthController.class,StaffManagementController.class})
+@RestControllerAdvice(assignableTypes={CustomerAuthController.class,StaffAuthController.class,StaffManagementController.class,CustomerHelpController.class})
 public class AuthExceptionHandler {
     @ExceptionHandler(AuthProblem.class)
     public ResponseEntity<ProblemDetail> accountError(AuthProblem exception){

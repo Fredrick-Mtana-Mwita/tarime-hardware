@@ -23,9 +23,7 @@ public class JdbcAuthenticationThrottle implements AuthenticationThrottle {
         this.jdbc=jdbc;this.clock=clock;this.loginLimit=loginLimit;this.registrationLimit=registrationLimit;
     }
     public void check(Operation operation,String clientAddress){
-        String key;
-        try{key=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(clientAddress.getBytes(StandardCharsets.UTF_8)));}
-        catch(java.security.NoSuchAlgorithmException exception){throw new IllegalStateException(exception);}
+        String key=key(clientAddress);
         Instant now=clock.instant();
         Timestamp window=Timestamp.from(Instant.ofEpochSecond(now.getEpochSecond()/900*900));
         jdbc.update("delete from app.auth_rate_limits where window_start < ?",Timestamp.from(now.minusSeconds(3600)));
@@ -33,8 +31,13 @@ public class JdbcAuthenticationThrottle implements AuthenticationThrottle {
                 insert into app.auth_rate_limits(operation,client_key,window_start,attempts) values (?,?,?,1)
                 on conflict(operation,client_key,window_start) do update set attempts=app.auth_rate_limits.attempts+1 returning attempts
                 """,Integer.class,operation.name(),key,window);
-        int limit=switch(operation){case LOGIN,STAFF_LOGIN->loginLimit;case REGISTRATION->registrationLimit;case CUSTOMER_ACCOUNT_LOGIN,STAFF_ACCOUNT_LOGIN,STAFF_PASSWORD_CHANGE->10;};
+        int limit=switch(operation){case LOGIN,STAFF_LOGIN,PASSWORD_RESET,STAFF_CUSTOMER_RESET->loginLimit;case REGISTRATION->registrationLimit;case CUSTOMER_ACCOUNT_LOGIN,STAFF_ACCOUNT_LOGIN,STAFF_PASSWORD_CHANGE,ACCOUNT_PASSWORD_RESET->10;};
         if(attempts!=null && attempts>limit)
             throw new AuthProblem(429,"Too many attempts. Please wait before trying again.");
+    }
+    public void clear(Operation operation,String clientAddress){jdbc.update("delete from app.auth_rate_limits where operation=? and client_key=?",operation.name(),key(clientAddress));}
+    private static String key(String value){
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}
+        catch(java.security.NoSuchAlgorithmException exception){throw new IllegalStateException(exception);}
     }
 }

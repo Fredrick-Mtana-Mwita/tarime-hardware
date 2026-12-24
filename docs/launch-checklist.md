@@ -5,8 +5,9 @@ Tick each item on the real deployed site, not only locally. Items marked (not ye
 ## Before going live
 - [ ] Returns pull request and this deployment pull request reviewed and merged into `main` by Mwita.
 - [ ] Neon database created; Render services created from `render.yaml`; backend readiness is `UP`. (not yet done)
-- [ ] `FPA_STAFF_MFA_KEY` stored in a password manager. The Owner was enrolled with the same key. (not yet done)
-- [ ] First Owner can sign in with password plus authenticator code. Ten recovery codes saved offline. (not yet done)
+- [ ] Owner password is long, used nowhere else and stored in a password manager. (not yet done)
+- [ ] First Owner can sign in with username and password. (not yet done)
+- [ ] A test customer resets a forgotten password with a code from **Customer help**. (not yet done)
 - [ ] A backup was taken with `scripts/backup-db.ps1` and **restored once into a scratch database**. (not yet done)
 - [ ] Products, categories, prices and stock added through the staff pages (production starts empty). (not yet done)
 - [ ] Re-read Render's and Neon's current free-tier terms; confirm no card or paid plan was needed.
