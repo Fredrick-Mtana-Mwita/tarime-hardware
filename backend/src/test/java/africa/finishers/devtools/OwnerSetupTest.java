@@ -30,4 +30,32 @@ class OwnerSetupTest {
     void anythingElseIsRefusedWithoutRepeatingThePassword(String text) {
         assertThatThrownBy(()->OwnerSetup.hosted(text)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Neon connection string").hasMessageNotContaining("secret");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={
+        "\"Host=ep-calm-sun-1-pooler.c-2.eu-central-1.aws.neon.tech; Database=tarime_hardwareDB; Username=neondb_owner; Password=npg_Fake%123; SSL Mode=VerifyFull; Channel Binding=Require;\"",
+        "PGHOST='ep-calm-sun-1-pooler.c-2.eu-central-1.aws.neon.tech'\r\nPGDATABASE='tarime_hardwareDB'\r\nPGUSER='neondb_owner'\r\nPGPASSWORD='npg_Fake%123'\r\nPGSSLMODE='require'",
+        "PGHOST=ep-calm-sun-1.c-2.eu-central-1.aws.neon.tech\nPGDATABASE=tarime_hardwareDB\nPGUSER=neondb_owner\nPGPASSWORD=npg_Fake%123\n"})
+    void acceptsNeonsOtherCopyFormats(String text){
+        var target=OwnerSetup.hosted(text);
+        assertThat(target.url()).startsWith("jdbc:postgresql://ep-calm-sun-1.c-2.eu-central-1.aws.neon.tech/tarime_hardwareDB?sslmode=verify-full");
+        assertThat(target.user()).isEqualTo("neondb_owner");assertThat(target.password()).isEqualTo("npg_Fake%123");
+    }
+    @Test void refusesIncompleteOrForeignSettings(){
+        String host="Host=ep-x.aws.neon.tech; Database=shop; Username=a; ";
+        assertThatThrownBy(()->OwnerSetup.hosted(host+"Password=****;")).hasMessageContaining("Show password");
+        assertThatThrownBy(()->OwnerSetup.hosted(host)).hasMessageContaining("password is missing");
+        assertThatThrownBy(()->OwnerSetup.hosted("Host=db.example.com; Database=shop; Username=a; Password=b;")).hasMessageContaining("neon.tech");
+    }
+    @Test void aTypingMistakeAsksForThePasswordAgain(){
+        String good="Owner setup testing phrase 2026!";
+        var typed=new java.util.ArrayDeque<>(java.util.List.of("short",good,good+"x",good,good));var shown=new StringBuilder();
+        var owner=OwnerSetup.askOwner(new OwnerSetup.Terminal(){
+            public void print(String format,Object... values){shown.append(String.format(format,values));}
+            public String ask(String prompt){return "Admin";}
+            public char[] askHidden(String prompt){return typed.remove().toCharArray();}
+        });
+        assertThat(typed).isEmpty();assertThat(owner.username()).isEqualTo("admin");
+        assertThat(shown).contains("has 5 characters").contains("do not match").doesNotContain(good);
+    }
 }
