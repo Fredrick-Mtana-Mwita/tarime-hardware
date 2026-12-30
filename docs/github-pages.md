@@ -10,7 +10,9 @@ The Pages workflow builds and deploys only `frontend/dist`; backend code, enviro
 
 ## Deployment
 
-Create the public repository `tarime-hardware` under the authorized GitHub account, publish the reviewed source on `main`, and configure Pages with build type `workflow`. `.github/workflows/pages.yml` deploys on pushes to `main` and manual runs. Standard public-repository GitHub-hosted Actions and Pages require no paid service. No custom domain or subscription is required.
+Create the public repository `tarime-hardware` under the authorized GitHub account, publish the reviewed source on `main`, and configure Pages with build type `workflow`. `.github/workflows/pages.yml` is manual-only: it never runs on a push and must be started by hand from the repository's Actions tab. Standard public-repository GitHub-hosted Actions and Pages require no paid service. No custom domain or subscription is required.
+
+The preview is for client review only and is separate from the real application. Turning the workflow off does not remove an already published preview: it stays online until Pages is unpublished (repository Settings, Pages) or the `gh-pages` branch is deleted.
 
 The client review URL will be `https://<account>.github.io/tarime-hardware/`. Verify both storefront and `#/staff/inventory`, including refreshed deep links and loaded images, after the workflow succeeds. The full application needs separate Java and PostgreSQL hosting before real transactions can be enabled.
 
