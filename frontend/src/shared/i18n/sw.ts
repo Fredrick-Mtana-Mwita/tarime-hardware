@@ -445,4 +445,8 @@ export const sw: Record<string, string> = {
   "Interior design gallery": "Picha za ubunifu wa ndani",
   "Previous interior": "Picha iliyopita",
   "Next interior": "Picha inayofuata",
+  "Open location in maps": "Fungua mahali kwenye ramani",
+  "Show the map": "Onyesha ramani",
+  "Hide the map": "Ficha ramani",
+  "Delivery location on Google Maps": "Mahali pa kupeleka kwenye Google Maps",
 }
