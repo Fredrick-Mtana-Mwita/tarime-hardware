@@ -53,6 +53,8 @@ body.drawer-open{overflow:hidden}
 @media(max-width:760px){.whatsapp-button{bottom:calc(76px + env(safe-area-inset-bottom,0px));right:14px;width:50px;height:50px}}
 .address-fields>label{font-size:13px;font-weight:700;margin-top:8px}.address-fields>label span{font-weight:400;color:var(--muted)}.address-fields select{font:inherit;font-size:14px;padding:12px;border:1px solid #d5d9de;border-radius:8px;background:#fafbfc;min-height:44px;color:var(--ink)}
 .address-text{display:flex;flex-direction:column;gap:2px}
+.address-map-toggle{background:none;border:0;padding:0;margin-left:6px;font:inherit;font-size:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.address-map{display:block;width:100%;max-width:520px;height:280px;border:0;border-radius:12px;margin-top:8px;background:var(--surface)}
 /* Header: compact "Deliver to" and a shorter search box with rotating product hints */
 .header-row{gap:18px}.search-form{flex:0 1 460px;margin-right:auto;padding:4px 4px 4px 0}.search-field{position:relative;flex:1;min-width:0;display:flex;align-items:center}.search-form input{padding:8px 14px}
 .search-form button{display:grid;place-items:center;width:40px;padding:0;border-radius:9px;background:var(--amber);color:var(--ink)}
