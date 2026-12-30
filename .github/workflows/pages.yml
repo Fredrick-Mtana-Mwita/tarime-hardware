@@ -1,7 +1,7 @@
 name: Client preview on GitHub Pages
+# Manual only. Run it from the Actions tab only when a client preview is wanted.
+# The preview shows a client-preview banner and sample data and must not be run for launch.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
