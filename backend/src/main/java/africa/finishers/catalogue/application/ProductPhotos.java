@@ -32,7 +32,7 @@ public final class ProductPhotos {
     public static Photo process(byte[] upload){
         if(upload==null||upload.length<64)throw new Rejected("The file is too small to be a photo.");
         if(upload.length>MAX_UPLOAD_BYTES)throw new Rejected("The photo is larger than 10 MB.");
-        BufferedImage source;
+        BufferedImage source;int fullWidth,fullHeight;
         try(ImageInputStream input=ImageIO.createImageInputStream(new ByteArrayInputStream(upload))){
             var readers=ImageIO.getImageReaders(input);
             if(!readers.hasNext())throw new Rejected("This file is not a JPEG or PNG photo. iPhone HEIC photos must be saved as JPEG first.");
@@ -43,15 +43,20 @@ public final class ProductPhotos {
                 int width=reader.getWidth(0),height=reader.getHeight(0);
                 if(width<200||height<200)throw new Rejected("The photo is too small. Use at least 200 × 200 pixels.");
                 if(width>MAX_SOURCE_SIDE||height>MAX_SOURCE_SIDE||(long)width*height>MAX_SOURCE_PIXELS)throw new Rejected("The photo has too many pixels. Use at most 12000 pixels on a side.");
-                source=reader.read(0);
+                fullWidth=width;fullHeight=height;
+                // Very large photos are read at reduced detail, still at least twice the final size, so that one
+                // upload cannot use up a small server's memory.
+                int step=Math.max(1,Math.max(width,height)/(2*MAX_OUTPUT_SIDE));
+                var detail=reader.getDefaultReadParam();detail.setSourceSubsampling(step,step,0,0);
+                source=reader.read(0,detail);
             }finally{reader.dispose();}
         }catch(IOException|RuntimeException e){
             if(e instanceof Rejected rejected)throw rejected;
             throw new Rejected("The photo could not be read. It may be damaged; export it again as JPEG.");
         }
         if(source==null)throw new Rejected("The photo could not be read.");
-        double scale=Math.min(1,(double)MAX_OUTPUT_SIDE/Math.max(source.getWidth(),source.getHeight()));
-        int width=Math.max(1,(int)Math.round(source.getWidth()*scale)),height=Math.max(1,(int)Math.round(source.getHeight()*scale));
+        double scale=Math.min(1,(double)MAX_OUTPUT_SIDE/Math.max(fullWidth,fullHeight));
+        int width=Math.max(1,(int)Math.round(fullWidth*scale)),height=Math.max(1,(int)Math.round(fullHeight*scale));
         var output=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=output.createGraphics();
         try{

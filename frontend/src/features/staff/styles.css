@@ -8,3 +8,7 @@
 
 /* Compact sign-in layout; keep staff management forms unchanged. */
 .staff-login-card{padding:24px}.staff-login-card .commerce-intro{margin:8px 0 16px;line-height:1.5}.staff-login-card .staff-form{gap:6px}.staff-login-card .staff-form label{margin-top:4px}.staff-login-card .staff-form input{padding:9px 12px;min-height:44px}.staff-login-card .staff-form small{line-height:1.4}.staff-login-card .staff-form>.button{margin:8px 0 0}.staff-login-card>.text-link{margin-top:12px}.staff-login-card .staff-setup-note{padding-top:12px;margin-top:12px;line-height:1.5}
+
+.reset-issued p{margin:0 0 8px}.reset-issued .reset-code{font-size:30px;font-weight:800;letter-spacing:3px;font-family:ui-monospace,Consolas,monospace;user-select:all}
+.staff-forgot{margin-top:14px;font-size:13px;line-height:1.6}.staff-forgot summary{padding:6px 0;color:#704500;font-weight:700;text-decoration:underline;cursor:pointer}.staff-forgot p{margin:6px 0}
+.staff-reset{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.staff-reset summary{padding:6px 0;font-weight:700;cursor:pointer}

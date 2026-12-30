@@ -1,5 +1,6 @@
 package africa.finishers;
 
+import africa.finishers.devtools.OwnerSetup;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -10,9 +11,22 @@ import java.time.Clock;
 @ConfigurationPropertiesScan
 public class FinishersApplication {
     public static void main(String[] args) throws Exception {
-        if(args.length==1&&args[0].equals("--setup-owner")){africa.finishers.devtools.OwnerSetup.main(new String[0]);return;}
+        String tool=args.length==1?args[0]:"";
+        if(java.util.List.of("--setup-owner","--setup-production-owner","--reset-owner-password","--reset-production-owner-password").contains(tool)){
+            try{
+                switch(tool){
+                    case "--setup-owner"->OwnerSetup.main(new String[0]);
+                    case "--setup-production-owner"->OwnerSetup.hostedMain();
+                    default->OwnerSetup.resetMain(tool.equals("--reset-production-owner-password"));
+                }
+            }catch(IllegalArgumentException|IllegalStateException problem){stop(problem.getMessage());}
+            catch(java.sql.SQLException|org.flywaydb.core.api.FlywayException problem){stop("The database could not be used. "+problem.getMessage());}
+            return;
+        }
         SpringApplication.run(FinishersApplication.class, args);
     }
+
+    private static void stop(String message){System.err.println(System.lineSeparator()+message);System.exit(1);}
 
     @Bean
     Clock clock() {

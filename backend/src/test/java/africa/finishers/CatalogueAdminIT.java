@@ -6,6 +6,7 @@ import africa.finishers.identity.application.AuthProblem;
 import africa.finishers.identity.application.StaffPrincipal;
 import africa.finishers.identity.domain.StaffRole;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,8 +28,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -41,20 +40,20 @@ class CatalogueAdminIT {
     @Autowired CatalogueAdmin catalogue;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
-    static Path photos;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
         FoundationIT.isolatedDatabase(registry);
-        registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
-        Files.createDirectories(Path.of("target"));
-        photos=Files.createTempDirectory(Path.of("target"),"product-photos-").toAbsolutePath();
-        registry.add("fpa.photos.dir",()->photos.toString());
     }
-    /** Other suites count the public catalogue, so nothing published here may stay visible. */
-    @AfterEach void hide(){jdbc.update("UPDATE app.products SET published=false WHERE sku LIKE 'CAT-%'");jdbc.update("UPDATE app.categories SET published=false WHERE slug LIKE 'cat-%'");}
+    List<UUID> shownSamples=List.of();
+    @BeforeEach void rememberSamples(){shownSamples=jdbc.queryForList("SELECT id FROM app.products WHERE sample_data AND published AND NOT archived",UUID.class);}
+    /** Other suites count the public catalogue, so nothing published here may stay visible, and samples archived here are shown again. */
+    @AfterEach void hide(){
+        for(var id:shownSamples)jdbc.update("UPDATE app.products SET archived=false,published=true WHERE id=? AND archived",id);
+        jdbc.update("UPDATE app.products SET published=false WHERE sku LIKE 'CAT-%'");jdbc.update("UPDATE app.categories SET published=false WHERE slug LIKE 'cat-%'");
+    }
 
     StaffPrincipal actor(StaffRole role){
         UUID id=UUID.randomUUID();String name="catalogue-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",id,name,role+" tester",role.name(),passwords.encode("Catalogue integration password 2026!"),role==StaffRole.OWNER?"test-encrypted-placeholder":null);
+        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",id,name,role+" tester",role.name(),passwords.encode("Catalogue integration password 2026!"));
         return new StaffPrincipal(id,name,role+" tester",role,0,false);
     }
     UUID category(boolean published){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.categories(id,slug,name,published) VALUES(?,?,?,?)",id,"cat-"+id,"Catalogue test",published);return id;}
@@ -178,7 +177,7 @@ class CatalogueAdminIT {
         var image=withPhoto.images().getFirst();
         assertThat(image.uploaded()).isTrue();assertThat(image.width()).isEqualTo(1600);assertThat(image.height()).isEqualTo(1200);
         String sha=image.path().replaceAll(".*/([0-9a-f]{64})\\.jpg$","$1");
-        byte[] stored=Files.readAllBytes(photos.resolve(sha+".jpg"));
+        byte[] stored=jdbc.queryForObject("SELECT jpeg FROM app.product_photo_files WHERE sha256=?",byte[].class,sha);
         assertThat(stored[0]&0xff).isEqualTo(0xFF);assertThat(stored[1]&0xff).isEqualTo(0xD8);
         assertThat(new String(stored,StandardCharsets.ISO_8859_1)).doesNotContain("private home").doesNotContain("GPS");
         var http=HttpClient.newHttpClient();String base="http://127.0.0.1:"+port;
