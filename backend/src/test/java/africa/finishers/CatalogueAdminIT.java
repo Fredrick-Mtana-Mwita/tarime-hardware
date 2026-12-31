@@ -186,6 +186,7 @@ class CatalogueAdminIT {
         var served=http.send(HttpRequest.newBuilder(URI.create(base+image.path())).build(),HttpResponse.BodyHandlers.ofByteArray());
         assertThat(served.statusCode()).isEqualTo(200);assertThat(served.body()).isEqualTo(stored);
         assertThat(served.headers().firstValue("Content-Type")).contains("image/jpeg");
+        assertThat(served.headers().firstValue("Cache-Control")).hasValueSatisfying(c->assertThat(c).contains("public").contains("max-age=31536000").contains("immutable"));
         // Refused files: wrong type pretending to be a photo, too small, damaged.
         byte[] fake="<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'></svg>".repeat(4).getBytes(StandardCharsets.UTF_8);
         byte[] damaged=java.util.Arrays.copyOf(png(800,800,"x"),300);
@@ -195,6 +196,45 @@ class CatalogueAdminIT {
         var reordered=catalogue.arrangeImages(stock,created.id(),new ImagesInput(second.revision(),List.of(new ImageOrder(second.images().get(1).id(),"Side view"))));
         assertThat(reordered.images()).singleElement().satisfies(kept->assertThat(kept.alt()).isEqualTo("Side view"));
         assertThatThrownBy(()->catalogue.arrangeImages(stock,created.id(),new ImagesInput(reordered.revision(),List.of(new ImageOrder(UUID.randomUUID(),""))))).hasMessageContaining("out of date");
+    }
+
+    private String shaOf(byte[] bytes) throws Exception {return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
+
+    @Test void photosLiveInTheDatabaseOnlyAndTheSameBytesAreStoredOnce() throws Exception {
+        var stock=actor(StaffRole.INVENTORY);var owner=actor(StaffRole.OWNER);
+        var created=catalogue.create(owner,input(category(true),"500"));
+        byte[] upload=png(900,700,"same picture");
+        var first=catalogue.uploadImage(stock,created.id(),created.revision(),UUID.randomUUID(),"Front",upload);
+        // The identical picture uploaded again as a second photo reuses the stored bytes instead of failing.
+        var second=catalogue.uploadImage(stock,created.id(),first.revision(),UUID.randomUUID(),"Again",upload);
+        assertThat(second.images()).hasSize(2);
+        String sha=first.images().getFirst().path().replaceAll(".*/([0-9a-f]{64})\\.jpg$","$1");
+        assertThat(second.images().get(1).path()).endsWith(sha+".jpg");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM app.product_photo_files WHERE sha256=?",Integer.class,sha)).isEqualTo(1);
+        byte[] stored=jdbc.queryForObject("SELECT jpeg FROM app.product_photo_files WHERE sha256=?",byte[].class,sha);
+        assertThat(shaOf(stored)).isEqualTo(sha);
+        // Nothing depends on the disk: a fresh reader with no state returns the same bytes, and no photo folder exists.
+        assertThat(new africa.finishers.catalogue.infrastructure.JdbcProductPhotos(jdbc).read(sha)).isEqualTo(stored);
+        assertThat(Path.of(".local/product-photos")).doesNotExist();
+        try(var files=Files.list(Path.of("target"))){assertThat(files.map(f->f.getFileName().toString()).filter(n->n.startsWith("product-photos-"))).isEmpty();}
+        // Published, the exact stored bytes are served publicly with long-lived caching.
+        catalogue.publish(owner,created.id(),new Decision(second.revision(),null,null));
+        var served=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/product-images/"+sha+".jpg")).build(),HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(served.statusCode()).isEqualTo(200);assertThat(served.body()).isEqualTo(stored);
+        assertThat(served.headers().firstValue("Cache-Control")).hasValueSatisfying(c->assertThat(c).contains("immutable").contains("max-age=31536000"));
+    }
+
+    @Test void aPhotoWhoseFileIsMissingIsReportedAsNotFound() throws Exception {
+        var stock=actor(StaffRole.INVENTORY);var owner=actor(StaffRole.OWNER);
+        var created=catalogue.create(owner,input(category(true),"500"));
+        var withPhoto=catalogue.uploadImage(stock,created.id(),created.revision(),UUID.randomUUID(),"Front",png(800,800,"lost"));
+        String sha=withPhoto.images().getFirst().path().replaceAll(".*/([0-9a-f]{64})\\.jpg$","$1");
+        catalogue.publish(owner,created.id(),new Decision(withPhoto.revision(),null,null));
+        assertThat(jdbc.update("DELETE FROM app.product_photo_files WHERE sha256=?",sha)).isEqualTo(1);
+        var response=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/product-images/"+sha+".jpg")).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).contains("The stored photo is missing. Upload it again.");
+        assertThatThrownBy(()->new africa.finishers.catalogue.infrastructure.JdbcProductPhotos(jdbc).read("a".repeat(64))).isInstanceOf(AuthProblem.class).hasMessageContaining("Upload it again");
     }
 
     @Test void onlyOwnerAndInventoryManageTheCatalogueAndOnlyTheOwnerArchivesAllSamples() throws Exception {
