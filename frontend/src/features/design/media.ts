@@ -4,8 +4,15 @@
 // Exterior pictures were generated with Higgsfield. Until scripts/fetch-design-media.ps1 has
 // saved them into frontend/public/images/design as small JPEG files, the page loads the
 // original 3 MB PNG files from `remote`, which is slow on mobile data.
-// Animation clips are optional: when interior.mp4 / exterior.mp4 exist in that folder they
-// play over the still picture; otherwise the still picture is shown with a slow drift.
+// Animation clips are optional: when designClipsShipped is true (and interior.mp4 / exterior.mp4
+// exist in that folder) they play over the still picture; otherwise the still picture is shown with a slow drift.
+
+/**
+ * Set to true only after interior.mp4 and exterior.mp4 have been added to
+ * frontend/public/images/design/. While false the page does not request the clips at all,
+ * so no 404s are logged, and the still pictures drift slowly instead.
+ */
+export const designClipsShipped = false
 
 const generated = 'https://d8j0ntlcm91z4.cloudfront.net/user_3JSNAUiBU29RqcNYveF532JGej2/'
 

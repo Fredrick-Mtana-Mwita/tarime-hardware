@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { assetUrl } from '../../shared/assetUrl'
-import { exteriorIdeas, heroClips, interiorIdeas } from './media'
+import { designClipsShipped, exteriorIdeas, heroClips, interiorIdeas } from './media'
 import './design.css'
 
 const motionQuery = '(prefers-reduced-motion: reduce)'
@@ -36,7 +36,7 @@ function Clip({ clip, still }: { clip: (typeof heroClips)[keyof typeof heroClips
   const [ready, setReady] = useState(false)
   return <div className="dz-clip">
     <Picture local={clip.poster} remote={clip.posterRemote} alt={clip.alt} width={960} height={720} eager />
-    {!still && <video className={ready ? 'ready' : ''} src={assetUrl(clip.video)} muted loop playsInline autoPlay preload="metadata"
+    {designClipsShipped && !still && <video className={ready ? 'ready' : ''} src={assetUrl(clip.video)} muted loop playsInline autoPlay preload="metadata"
       aria-hidden="true" tabIndex={-1} onCanPlay={() => setReady(true)} onError={() => setReady(false)} />}
   </div>
 }
