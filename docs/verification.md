@@ -1,7 +1,7 @@
 # Local verification
 
 
-> Staff authenticator and recovery codes were removed on 24 December 2026. Older results below that mention them describe the earlier version.
+> Staff authenticators and recovery codes were removed on 24 December 2026 and restored for every staff account afterwards (migration `V22`). Results below that mention a password-only staff sign-in describe the intermediate version.
 ## Live dashboard motion correction — 04 November 2026
 
 - User clarified that the reference motion belongs in the working dashboard as well as the preview video. Added dark glass surfaces, amber/neutral depth decorations, pointer-responsive perspective cards, staggered entrances, animated totals, page/dialog transitions, moving sidebar selection and a circular light/dark reveal. Theme preference persists locally. No animation dependency, paid service or backend change was added.

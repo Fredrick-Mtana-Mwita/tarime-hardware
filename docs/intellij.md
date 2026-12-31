@@ -1,6 +1,6 @@
 # IntelliJ workflow
 
-For the first named Owner, run `./scripts/setup-owner.ps1` in IntelliJ's Terminal from the project root, choose the Owner username and password, then restart **Full Stack - local**. No shared/default staff credential is installed. See [staff setup and permissions](staff-access.md). Subsequent startup remains the same Run triangle.
+For the first named Owner, run `./scripts/setup-owner.ps1` in IntelliJ's Terminal from the project root, choose the Owner username and password, then restart **Full Stack - local** and sign in at once: the first sign-in asks you to link an authenticator app and shows the Owner recovery codes. No shared/default staff credential is installed. See [staff setup and permissions](staff-access.md). Subsequent startup remains the same Run triangle.
 
 ## Run the full stack with one triangle button
 

@@ -75,6 +75,26 @@ public final class OwnerSetup {
         try{return (String)java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().getData(java.awt.datatransfer.DataFlavor.stringFlavor);}
         catch(Exception|java.awt.AWTError e){return "";}
     }
+    /** 32 random bytes, base64: the key that encrypts every staff authenticator secret. */
+    static String newKey(){
+        byte[] bytes=new byte[32];new java.security.SecureRandom().nextBytes(bytes);
+        try{return Base64.getEncoder().encodeToString(bytes);}finally{Arrays.fill(bytes,(byte)0);}
+    }
+    /**
+     * Local development only: the project-owned, git-ignored backend/.env gets a key of its own the first time, so the
+     * authenticator screens work on this computer. A key already set in the environment or the file is never replaced.
+     */
+    static boolean ensureLocalKey(Path file,Properties settings) throws java.io.IOException {
+        String existing=System.getenv("FPA_STAFF_MFA_KEY");
+        if(existing==null||existing.isBlank())existing=settings.getProperty("FPA_STAFF_MFA_KEY","");
+        if(!existing.isBlank())return false;
+        Files.writeString(file,System.lineSeparator()+"FPA_STAFF_MFA_KEY="+newKey()+System.lineSeparator(),StandardOpenOption.APPEND);return true;
+    }
+    private static boolean addLocalKeyIfMissing() throws java.io.IOException {
+        Path file=Path.of("").toAbsolutePath().normalize().resolve("backend/.env");
+        Properties settings=new Properties();try(var reader=Files.newBufferedReader(file)){settings.load(reader);}
+        return ensureLocalKey(file,settings);
+    }
     private static String decode(String value){return java.net.URLDecoder.decode(value.replace("+","%2B"),java.nio.charset.StandardCharsets.UTF_8);}
 
     /** Creates the first Owner in the hosted database and shows the settings to enter in Render. Nothing is written to disk. */
@@ -87,10 +107,12 @@ public final class OwnerSetup {
         // The same migrations the server runs, never the development samples.
         Flyway.configure().dataSource(target.url(),target.user(),target.password())
                 .defaultSchema("app").schemas("app").locations("classpath:db/migration").cleanDisabled(true).load().migrate();
+        String key=newKey();
         setUpOwner(target,terminal);
         terminal.print("%nOwner created.%n%nEnter these in Render when it asks for the tarime-api settings.%n%n");
         terminal.print("FPA_DB_URL=%s%nFPA_DB_USER=%s%nFPA_DB_PASSWORD=(the password from your Neon connection string)%n",target.url(),target.user());
-        terminal.print("FPA_STAFF_MFA_KEY=(32 random bytes, base64: make one with  openssl rand -base64 32  and keep it in a password manager)%n");
+        terminal.print("FPA_STAFF_MFA_KEY=%s%n",key);
+        terminal.print("%nFPA_STAFF_MFA_KEY is shown only now. It encrypts every staff authenticator secret: keep a copy in a password manager. If it is lost or changed, every authenticator must be set up again.%n");
         terminal.print("%nThe Owner has a password only so far. At the first sign-in the site asks the Owner to add an authenticator app and shows ten offline recovery codes.%n");
         terminal.print("After Render is running, open /#/staff/login on the live site and sign in IMMEDIATELY with the username and password you just chose.%n");
         terminal.print("Until that first sign-in finishes, anyone who knows the Owner password could add their own phone as the Owner's authenticator.%n");
@@ -253,6 +275,7 @@ public final class OwnerSetup {
                 .defaultSchema("app").schemas("app").locations("classpath:db/migration","classpath:db/dev")
                 .cleanDisabled(true).load().migrate();
         Terminal terminal=terminal(console);
+        if(addLocalKeyIfMissing())terminal.print("A private authenticator key was added to your ignored backend/.env file.%n");
         setUpOwner(local,terminal);
         terminal.print("%nOwner created. Restart Full Stack - local, then open /#/staff/login and sign in right away: the first sign-in adds the authenticator app and shows the recovery codes.%n");
     }

@@ -6,7 +6,7 @@ React/TypeScript frontend and Java/Spring Boot backend in one IntelliJ-friendly 
 
 ## Current implementation
 
-Named staff sign-in with username and password, staff account management, the redesigned staff workspace and Owner/Sales order confirmation are implemented. Owner and Inventory can receive stock separately at Tarime or Mwanza and review immutable receipt history. See [stock receiving](docs/stock-receiving.md) and [private first Owner setup](docs/staff-access.md); there is no default staff password.
+Named staff sign-in with username, password and an authenticator-app code (the Owner also has offline recovery codes), staff account management, the redesigned staff workspace and Owner/Sales order confirmation are implemented. Owner and Inventory can receive stock separately at Tarime or Mwanza and review immutable receipt history. See [stock receiving](docs/stock-receiving.md) and [private first Owner setup](docs/staff-access.md); there is no default staff password.
 
 Guest carts, branch-selected delivery/pickup checkout, pending order requests, private My orders and customer in-app updates are available. See [customer order behavior, API and remaining work](docs/customer-orders.md). Restart **Full Stack - local** in IntelliJ after backend changes to apply V8. Submission checks prices/availability; shop confirmation records customer agreement and atomically reserves stock at the selected branch.
 

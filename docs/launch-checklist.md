@@ -6,7 +6,10 @@ Tick each item on the real deployed site, not only locally. Items marked (not ye
 - [ ] Returns pull request and this deployment pull request reviewed and merged into `main` by Mwita.
 - [ ] Neon database created; Render services created from `render.yaml`; backend readiness is `UP`. (not yet done)
 - [ ] Owner password is long, used nowhere else and stored in a password manager. (not yet done)
-- [ ] First Owner can sign in with username and password. (not yet done)
+- [ ] `FPA_STAFF_MFA_KEY` is set in Render and a copy is in the password manager; the backend starts. (not yet done)
+- [ ] The Owner signs in straight after setup, links an authenticator app and saves the ten recovery codes offline. (not yet done)
+- [ ] Each staff member signs in once, links an authenticator app and can then sign in with a code. (not yet done)
+- [ ] Lost phone rehearsed: the Owner resets one test staff member's authenticator and that person enrols again; one Owner recovery code was used once and refused a second time. (not yet done)
 - [ ] A test customer resets a forgotten password with a code from **Customer help**. (not yet done)
 - [ ] A backup was taken with `scripts/backup-db.ps1` and **restored once into a scratch database**. (not yet done)
 - [ ] Products, categories, prices and stock added through the staff pages (production starts empty). (not yet done)
@@ -20,6 +23,7 @@ Tick each item on the real deployed site, not only locally. Items marked (not ye
 - [ ] A return is recorded on the delivered order: resellable stock goes back on hand, the balance shows a refund due, and the customer sees the notice.
 - [ ] A reject and a cancel each tell the customer the reason.
 - [ ] Staff roles: Inventory and Delivery cannot reach order or finance pages (expect 403).
+- [ ] A staff account that has not set up its authenticator can only reach the set-up screen (everything else is 403).
 - [ ] Sign-out works; the session cookie is `Secure`, and signing in on a second browser works.
 
 ## Security spot checks
