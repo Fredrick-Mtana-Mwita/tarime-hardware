@@ -29,10 +29,10 @@ Run this in a private terminal on your own computer:
 ```
 
 It asks for the connection string (hidden while you paste it), prepares the empty database, and creates the Owner with a username and password. At the end it shows the exact values to enter in Render:
-`FPA_DB_URL` and `FPA_DB_USER`. The database password is the one inside your Neon connection string.
+`FPA_DB_URL`, `FPA_DB_USER` and a new `FPA_STAFF_MFA_KEY`. The database password is the one inside your Neon connection string. **`FPA_STAFF_MFA_KEY` is shown only once**: copy it into a password manager as well as into Render. It encrypts every staff authenticator secret, and the server refuses to start in production without a valid one (32 random bytes, base64).
 
 - It accepts only Neon addresses, checks the server's certificate, uses the direct (non-pooled) address, and writes nothing to disk.
-- Choose a long password used nowhere else. The password alone protects the Owner account. If it is forgotten, run `.\scripts\reset-owner-password.ps1 -Live`.
+- Choose a long password used nowhere else. The setup creates the Owner with a password only: **the first sign-in forces the authenticator app set-up and shows ten offline recovery codes**. Sign in on the live site immediately after Render is running, because until that first sign-in finishes anyone who knows the Owner password could add their own phone. If the password is forgotten, run `.\scripts\reset-owner-password.ps1 -Live` (the authenticator is kept). If the phone and the recovery codes are both lost, run `.\scripts\reset-owner-authenticator.ps1 -Live`.
 - If staff accounts already exist it stops and changes nothing. If the two passwords do not match, no Owner is created; run it again.
 
 ## 3. Create the services (Render)
@@ -40,18 +40,31 @@ It asks for the connection string (hidden while you paste it), prepares the empt
 1. Sign up at render.com (no card). Connect the GitHub account `eddiefad` or `Fredrick-Mtana-Mwita`, whichever owns the repo being deployed.
 2. New, then **Blueprint**, pick `Fredrick-Mtana-Mwita/tarime-hardware`, branch `main`. Render reads `render.yaml` and proposes two services: `tarime-api` and `tarime-hardware`.
 3. When asked for the secret values of `tarime-api`, type them into Render's form only:
-   `FPA_DB_URL`, `FPA_DB_USER`, `FPA_DB_PASSWORD`.
+   `FPA_DB_URL`, `FPA_DB_USER`, `FPA_DB_PASSWORD` and `FPA_STAFF_MFA_KEY` (the value step 2 showed).
 4. Apply. The first backend build takes several minutes. On first start Flyway creates the schema if step 2 has not already done so. Production does **not** load the sample catalogue.
 5. Check the backend address Render assigned. `render.yaml` assumes `https://tarime-api.onrender.com`. If the real address differs (a name clash adds a suffix), edit the `destination` of the `/api/*` rewrite in `render.yaml`, commit, and redeploy the site.
 6. Open the static site address. The storefront should load and the catalogue request (`/api/products`) should return JSON, not a Render error page.
 
 Environment variables are never committed. `deploy/production.env.example` lists the names only.
 
+### Upgrading a site that is already live
+
+If the shop is already running without authenticators, **add `FPA_STAFF_MFA_KEY` to the `tarime-api` environment in Render first**, then deploy. Make a key with:
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+Without a valid key the new version refuses to start (the old one keeps running). On the first start Flyway applies `V22`, which ends every staff session. Every staff account then goes through the one-time authenticator set-up described in [staff access](staff-access.md): the Owner signs in first, enrols and saves the recovery codes. No existing account or password changes.
+
 ## 4. First checks
 
 - `https://<backend>/actuator/health/readiness` returns `{"status":"UP"}`.
 - `https://<site>/api/security/csrf` returns a token and sets a `Secure; HttpOnly; SameSite=Lax` cookie.
 - `https://<site>/api/staff/orders` without signing in returns 401.
+- Signing in as the Owner with the password only opens just the authenticator set-up screen, never the workspace.
 - `/actuator/env` and other actuator endpoints return 401 (only health is public).
 
 The `Production image check` workflow runs these against the real image with Render's free memory and processor limits. They have not been run on Render itself yet.

@@ -58,4 +58,20 @@ class OwnerSetupTest {
         assertThat(typed).isEmpty();assertThat(owner.username()).isEqualTo("admin");
         assertThat(shown).contains("has 5 characters").contains("do not match").doesNotContain(good);
     }
+
+    @Test void theGeneratedAuthenticatorKeyIsValidAndDifferentEachTime() {
+        String key=OwnerSetup.newKey();
+        assertThat(africa.finishers.identity.infrastructure.StaffSecretVault.validKey(key)).isTrue();
+        assertThat(OwnerSetup.newKey()).isNotEqualTo(key);
+    }
+    @Test void aLocalKeyIsAddedOnceAndNeverReplaced(@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder) throws Exception {
+        var file=folder.resolve(".env");java.nio.file.Files.writeString(file,"FPA_DB_USER=x\n");
+        var settings=new java.util.Properties();
+        if(System.getenv("FPA_STAFF_MFA_KEY")!=null&&!System.getenv("FPA_STAFF_MFA_KEY").isBlank())return; // an exported key is respected and nothing is written
+        assertThat(OwnerSetup.ensureLocalKey(file,settings)).isTrue();
+        var written=new java.util.Properties();try(var reader=java.nio.file.Files.newBufferedReader(file)){written.load(reader);}
+        assertThat(africa.finishers.identity.infrastructure.StaffSecretVault.validKey(written.getProperty("FPA_STAFF_MFA_KEY"))).isTrue();
+        assertThat(OwnerSetup.ensureLocalKey(file,written)).isFalse();
+        try(var reader=java.nio.file.Files.newBufferedReader(file)){var again=new java.util.Properties();again.load(reader);assertThat(again.getProperty("FPA_STAFF_MFA_KEY")).isEqualTo(written.getProperty("FPA_STAFF_MFA_KEY"));}
+    }
 }
