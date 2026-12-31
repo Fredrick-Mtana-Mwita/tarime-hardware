@@ -32,10 +32,10 @@ class InventoryIT {
         FoundationIT.isolatedDatabase(registry);
         registry.add("FPA_STAFF_MFA_KEY",()->Base64.getEncoder().encodeToString(new byte[32]));
     }
+    final java.util.Map<UUID,StaffFixtures.Account> accounts=new java.util.concurrent.ConcurrentHashMap<>();
     StaffPrincipal actor(StaffRole role){
-        UUID id=UUID.randomUUID();String name="stock-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",id,name,"Stock tester",role.name(),passwords.encode(PASSWORD),role==StaffRole.OWNER?"test-encrypted-placeholder":null);
-        return new StaffPrincipal(id,name,"Stock tester",role,0,false);
+        var account=StaffFixtures.insert(jdbc,passwords,java.time.Clock.systemUTC(),"stock-",role,PASSWORD);accounts.put(account.id(),account);
+        return new StaffPrincipal(account.id(),account.username(),"Stock tester",role,0,false,true);
     }
     UUID variant(boolean fractional){
         UUID category=UUID.randomUUID(),product=UUID.randomUUID(),variant=UUID.randomUUID();String unit="u-"+variant.toString().substring(0,15);
@@ -106,7 +106,7 @@ class InventoryIT {
         String base="http://127.0.0.1:"+port;
         var guest=client.send(HttpRequest.newBuilder(URI.create(base+"/api/staff/inventory?branch=TARIME")).build(),HttpResponse.BodyHandlers.ofString());assertThat(guest.statusCode()).isEqualTo(401);
         var csrf=client.send(HttpRequest.newBuilder(URI.create(base+"/api/security/csrf")).build(),HttpResponse.BodyHandlers.ofString());String token=json.readTree(csrf.body()).get("token").asText();
-        var login=client.send(HttpRequest.newBuilder(URI.create(base+"/api/staff/auth/login")).header("Content-Type","application/json").header("X-CSRF-TOKEN",token).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("username",actor.username(),"password",PASSWORD)))).build(),HttpResponse.BodyHandlers.ofString());assertThat(login.statusCode()).isEqualTo(200);
+        var login=client.send(HttpRequest.newBuilder(URI.create(base+"/api/staff/auth/login")).header("Content-Type","application/json").header("X-CSRF-TOKEN",token).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("username",actor.username(),"password",PASSWORD,"code",accounts.get(actor.id()).code())))).build(),HttpResponse.BodyHandlers.ofString());assertThat(login.statusCode()).isEqualTo(200);
         String body=json.writeValueAsString(request(UUID.randomUUID(),variant,"TARIME","2"));
         var denied=client.send(HttpRequest.newBuilder(URI.create(base+"/api/staff/inventory/receipts")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());assertThat(denied.statusCode()).isEqualTo(403);
         csrf=client.send(HttpRequest.newBuilder(URI.create(base+"/api/security/csrf")).build(),HttpResponse.BodyHandlers.ofString());token=json.readTree(csrf.body()).get("token").asText();

@@ -56,12 +56,9 @@ class FinanceIT {
         JsonNode ledger(UUID order) throws Exception {return json(get("/api/staff/finance/orders/"+order));}
     }
     Browser staff(StaffRole role) throws Exception {
-        UUID id=UUID.randomUUID();byte[] secret=role==StaffRole.OWNER?Totp.newSecret():null;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",
-                id,"finance-"+id,"Finance "+role,role.name(),passwords.encode(PASSWORD),secret==null?null:vault.encrypt(id,secret));
+        var account=StaffFixtures.insert(jdbc,passwords,clock,"finance-",role,PASSWORD);UUID id=account.id();
         var b=new Browser();b.staffId=id;b.token();
-        String code=secret==null?"":Totp.code(secret,clock.instant().getEpochSecond()/30,6);
-        assertThat(b.post("/api/staff/auth/login",Map.of("username","finance-"+id,"password",PASSWORD,"code",code)).statusCode()).isEqualTo(200);
+        assertThat(b.post("/api/staff/auth/login",Map.of("username",account.username(),"password",PASSWORD,"code",account.code())).statusCode()).isEqualTo(200);
         b.token();return b;
     }
     /** A delivery order of 37 TZS materials plus a 13 TZS fee: 50 TZS in total. */

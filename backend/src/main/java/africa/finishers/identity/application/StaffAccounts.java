@@ -13,7 +13,12 @@ import java.util.*;
 
 @Service
 public class StaffAccounts {
-    public record Profile(UUID id,String username,String name,StaffRole role,boolean passwordChangeRequired) {}
+    public record Profile(UUID id,String username,String name,StaffRole role,boolean passwordChangeRequired,boolean mfaEnrolled) {}
+    /** The key is shown once to its owner so a phone can be set up; it is never stored or logged in clear text. */
+    public record Enrolment(String key,String uri) {
+        @Override public String toString(){return "StaffEnrolment[redacted]";}
+    }
+    static final java.time.Duration ENROLMENT_WINDOW=java.time.Duration.ofMinutes(15);
     public record ManagedAccount(Profile profile,boolean active,long revision) {}
     private final StaffRepository repository;
     private final PasswordEncoder passwords;
@@ -27,7 +32,7 @@ public class StaffAccounts {
         this.recoveryEnabled=recoveryEnabled;
     }
     public static String username(String value){return value==null?"":value.strip().toLowerCase(Locale.ROOT);}
-    public static Profile profile(StaffPrincipal p){return new Profile(p.id(),p.username(),p.name(),p.role(),p.passwordChangeRequired());}
+    public static Profile profile(StaffPrincipal p){return new Profile(p.id(),p.username(),p.name(),p.role(),p.passwordChangeRequired(),p.mfaEnrolled());}
     private AuthProblem invalid(){return new AuthProblem(401,"Staff sign-in details or verification code are incorrect.");}
     @Transactional(timeout=20)
     public StaffPrincipal login(String login,String password,String code){
@@ -35,11 +40,15 @@ public class StaffAccounts {
         boolean matches=passwords.matches(password,stored==null?dummyHash:stored.passwordHash());
         if(stored==null||!stored.active()||!matches)throw invalid();
         long step=-1;
-        if(stored.profile().role()==StaffRole.OWNER){
+        boolean owner=stored.profile().role()==StaffRole.OWNER;
+        // An enrolled authenticator is always required. Only an account that has none (never enrolled, or reset by the Owner)
+        // gets the restricted enrolment session; the database guarantees an Owner always has a secret.
+        if(owner&&stored.encryptedSecret()==null)throw invalid();
+        if(stored.encryptedSecret()!=null){
             byte[] secret=secrets.decrypt(stored.profile().id(),stored.encryptedSecret());
             try{step=Totp.match(secret,code,clock.instant().getEpochSecond(),stored.lastStep());}
             finally{Arrays.fill(secret,(byte)0);}
-            if(step<0){String hash=RecoveryCodes.hash(code);if(!recoveryEnabled||hash==null||!repository.consumeRecovery(stored.profile().id(),hash))throw invalid();}
+            if(step<0){String hash=owner?RecoveryCodes.hash(code):null;if(!owner||!recoveryEnabled||hash==null||!repository.consumeRecovery(stored.profile().id(),hash))throw invalid();}
         }
         repository.recordLogin(stored,step);return stored.profile();
     }
@@ -47,11 +56,12 @@ public class StaffAccounts {
     public boolean current(StaffPrincipal principal){
         var stored=repository.findId(principal.id(),false).orElse(null);
         return stored!=null&&stored.active()&&stored.profile().version()==principal.version()
-                &&stored.profile().role()==principal.role()&&stored.profile().passwordChangeRequired()==principal.passwordChangeRequired();
+                &&stored.profile().role()==principal.role()&&stored.profile().passwordChangeRequired()==principal.passwordChangeRequired()
+                &&stored.profile().mfaEnrolled()==principal.mfaEnrolled();
     }
     public StaffPrincipal require(StaffPrincipal principal,StaffRole... allowed){
         if(principal==null||!current(principal))throw new AuthProblem(401,"Please sign in again.");
-        if(principal.passwordChangeRequired()||Arrays.stream(allowed).noneMatch(role->role==principal.role()))throw new AuthProblem(403,"Your staff role does not allow this action.");
+        if(principal.passwordChangeRequired()||!principal.mfaEnrolled()||Arrays.stream(allowed).noneMatch(role->role==principal.role()))throw new AuthProblem(403,"Your staff role does not allow this action.");
         return principal;
     }
     @Transactional(timeout=20)
@@ -63,6 +73,46 @@ public class StaffAccounts {
         if(passwords.matches(replacement,stored.passwordHash()))throw new AuthProblem(400,"Choose a different password.");
         repository.changePassword(principal.id(),passwords.encode(replacement));
         return repository.findId(principal.id(),false).orElseThrow().profile();
+    }
+    /** Creates (or replaces) the unconfirmed key for a signed-in account that has no authenticator yet. */
+    @Transactional(timeout=20)
+    public Enrolment startEnrolment(StaffPrincipal principal){
+        var stored=pendingEnrolment(principal);
+        byte[] secret=Totp.newSecret();
+        try{
+            repository.savePendingSecret(stored.profile().id(),secrets.encrypt(stored.profile().id(),secret),clock.instant());
+            String key=Totp.base32(secret);
+            return new Enrolment(key,"otpauth://totp/Tarime%20Hardware:"+stored.profile().username()+"?secret="+key+"&issuer=Tarime%20Hardware&algorithm=SHA1&digits=6&period=30");
+        }finally{Arrays.fill(secret,(byte)0);}
+    }
+    /** Activates the pending key only when the person proves their phone produces a fresh, unused code. */
+    @Transactional(timeout=20)
+    public StaffPrincipal confirmEnrolment(StaffPrincipal principal,String code){
+        var stored=pendingEnrolment(principal);
+        if(stored.pendingSecret()==null||stored.pendingAt()==null||stored.pendingAt().plus(ENROLMENT_WINDOW).isBefore(clock.instant()))
+            throw new AuthProblem(409,"This set-up key has expired. Choose Start again to get a new key.");
+        byte[] secret=secrets.decrypt(stored.profile().id(),stored.pendingSecret());long step;
+        try{step=Totp.match(secret,code,clock.instant().getEpochSecond(),stored.lastStep());}finally{Arrays.fill(secret,(byte)0);}
+        if(step<0)throw new AuthProblem(400,"That code was not accepted. Use the newest six-digit code from your authenticator app.");
+        repository.activatePending(stored.profile().id(),step);
+        return repository.findId(stored.profile().id(),false).orElseThrow().profile();
+    }
+    private StaffRepository.Stored pendingEnrolment(StaffPrincipal principal){
+        var stored=repository.findId(principal.id(),true).orElseThrow(()->new AuthProblem(401,"Please sign in again."));
+        if(!stored.active()||!current(principal))throw new AuthProblem(401,"Please sign in again.");
+        if(stored.profile().passwordChangeRequired())throw new AuthProblem(403,"Change your temporary password first.");
+        if(stored.encryptedSecret()!=null)throw new AuthProblem(409,"An authenticator is already set up. Ask the Owner to reset it if you lost your phone.");
+        return stored;
+    }
+    /** Lost phone: only an Owner, only for another non-Owner. The person must enrol again at next sign-in. */
+    @Transactional(timeout=20)
+    public ManagedAccount resetAuthenticator(StaffPrincipal actor,UUID id){
+        require(actor,StaffRole.OWNER);
+        var stored=repository.findId(id,true).orElseThrow(()->new AuthProblem(404,"Staff account not found."));
+        if(stored.profile().id().equals(actor.id())||stored.profile().role()==StaffRole.OWNER)
+            throw new AuthProblem(409,"An Owner's authenticator cannot be reset here. Use the offline recovery codes.");
+        if(!repository.resetAuthenticator(actor.id(),id))throw new AuthProblem(409,"An Owner's authenticator cannot be reset here. Use the offline recovery codes.");
+        var changed=repository.findId(id,false).orElseThrow();return new ManagedAccount(profile(changed.profile()),changed.active(),changed.profile().version());
     }
     @Transactional(readOnly=true)
     public List<ManagedAccount> list(StaffPrincipal actor){

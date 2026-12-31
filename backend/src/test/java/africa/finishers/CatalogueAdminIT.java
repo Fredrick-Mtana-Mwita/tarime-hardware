@@ -49,9 +49,8 @@ class CatalogueAdminIT {
     @AfterEach void hide(){jdbc.update("UPDATE app.products SET published=false WHERE sku LIKE 'CAT-%'");jdbc.update("UPDATE app.categories SET published=false WHERE slug LIKE 'cat-%'");}
 
     StaffPrincipal actor(StaffRole role){
-        UUID id=UUID.randomUUID();String name="catalogue-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",id,name,role+" tester",role.name(),passwords.encode("Catalogue integration password 2026!"),role==StaffRole.OWNER?"test-encrypted-placeholder":null);
-        return new StaffPrincipal(id,name,role+" tester",role,0,false);
+        var account=StaffFixtures.insert(jdbc,passwords,java.time.Clock.systemUTC(),"catalogue-",role,"Catalogue integration password 2026!");
+        return new StaffPrincipal(account.id(),account.username(),role+" tester",role,0,false,true);
     }
     UUID category(boolean published){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.categories(id,slug,name,published) VALUES(?,?,?,?)",id,"cat-"+id,"Catalogue test",published);return id;}
     static String code(){return "CAT-"+UUID.randomUUID().toString().substring(0,13).toUpperCase();}

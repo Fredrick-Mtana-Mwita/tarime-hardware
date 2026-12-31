@@ -39,13 +39,13 @@ class StaffAccessIT {
         registry.add("FPA_STAFF_RECOVERY_ENABLED",()->"true");
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
-    record Fixture(UUID id,String username,StaffRole role,byte[] secret) {}
+    record Fixture(UUID id,String username,StaffRole role,byte[] secret,StaffFixtures.Account account) {}
     Fixture fixture(StaffRole role,boolean temporary){
-        UUID id=UUID.randomUUID();String username="test-"+id;byte[] secret=role==StaffRole.OWNER?Totp.newSecret():null;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,?,?)",id,username,"Test "+role,role.name(),passwords.encode(PASSWORD),temporary,secret==null?null:vault.encrypt(id,secret));
-        return new Fixture(id,username,role,secret);
+        var a=StaffFixtures.insert(jdbc,passwords,clock,"test-",role,PASSWORD,temporary,true);
+        return new Fixture(a.id(),a.username(),role,a.secret(),a);
     }
-    String code(Fixture f){return f.secret()==null?"":Totp.code(f.secret(),clock.instant().getEpochSecond()/30,6);}
+    /** Every staff account has an authenticator, so every sign-in sends a code; the used-step counter is cleared so one account can sign in repeatedly. */
+    String code(Fixture f){return f.account().code();}
     class Browser {
         final CookieManager cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
         final HttpClient http=HttpClient.newBuilder().cookieHandler(cookies).build();String csrf;
@@ -84,7 +84,7 @@ class StaffAccessIT {
             assertThat(b.post("/api/staff/orders/"+UUID.randomUUID()+"/confirm",Map.of()).statusCode()).isEqualTo(review==200?400:403);
         }
         // A second driver has exactly the same denial; no unimplemented assignment route grants access.
-        var driver=new Browser();var second=fixture(StaffRole.DELIVERY,false);assertThat(driver.login(second,"").statusCode()).isEqualTo(200);
+        var driver=new Browser();var second=fixture(StaffRole.DELIVERY,false);assertThat(driver.login(second,code(second)).statusCode()).isEqualTo(200);
         assertThat(driver.get("/api/staff/orders/"+UUID.randomUUID()).statusCode()).isEqualTo(403);
     }
     @Test void publicCustomerRegistrationCannotGrantStaffAuthority() throws Exception {
@@ -94,7 +94,7 @@ class StaffAccessIT {
     }
     @Test void temporaryPasswordCannotReachToolsAndChangingItRevokesOtherSessions() throws Exception {
         var sales=fixture(StaffRole.SALES,true);var a=new Browser();var b=new Browser();
-        assertThat(a.login(sales,"").statusCode()).isEqualTo(200);assertThat(b.login(sales,"").statusCode()).isEqualTo(200);
+        assertThat(a.login(sales,code(sales)).statusCode()).isEqualTo(200);assertThat(b.login(sales,code(sales)).statusCode()).isEqualTo(200);
         assertThat(a.get("/api/staff/orders").statusCode()).isEqualTo(403);assertThat(a.get("/api/staff/notifications").statusCode()).isEqualTo(403);
         String stale=a.csrf,before=a.sessionId();
         var changed=a.post("/api/staff/auth/password",Map.of("currentPassword",PASSWORD,"newPassword",CHANGED));assertThat(changed.statusCode()).isEqualTo(200);
@@ -119,14 +119,14 @@ class StaffAccessIT {
         var self=Map.of("revision",0,"name","Owner","role","SALES","active",false);
         assertThat(owner.write("/api/staff/accounts/"+f.id(),self,true,"PUT").statusCode()).isEqualTo(409);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM app.audit_events WHERE target_reference=? AND event_type='STAFF_ACCESS_CHANGED'",Integer.class,id)).isEqualTo(1);
-        var sales=new Browser();var sf=fixture(StaffRole.SALES,false);sales.login(sf,"");assertThat(sales.post("/api/staff/accounts",body).statusCode()).isEqualTo(403);
+        var sales=new Browser();var sf=fixture(StaffRole.SALES,false);sales.login(sf,code(sf));assertThat(sales.post("/api/staff/accounts",body).statusCode()).isEqualTo(403);
     }
     @Test void roleChangesAndDeactivationInvalidateAlreadySignedInStaff() throws Exception {
-        var sales=fixture(StaffRole.SALES,false);var browser=new Browser();assertThat(browser.login(sales,"").statusCode()).isEqualTo(200);
+        var sales=fixture(StaffRole.SALES,false);var browser=new Browser();assertThat(browser.login(sales,code(sales)).statusCode()).isEqualTo(200);
         jdbc.update("UPDATE app.staff_accounts SET role='DELIVERY',session_version=session_version+1 WHERE id=?",sales.id());
         assertThat(browser.get("/api/staff/orders").statusCode()).isEqualTo(401);assertThat(browser.get("/api/staff/me").statusCode()).isEqualTo(401);
-        assertThat(browser.login(sales,"").statusCode()).isEqualTo(200);assertThat(browser.get("/api/staff/orders").statusCode()).isEqualTo(403);
-        jdbc.update("UPDATE app.staff_accounts SET active=false WHERE id=?",sales.id());assertThat(browser.get("/api/staff/me").statusCode()).isEqualTo(401);assertThat(browser.login(sales,"").statusCode()).isEqualTo(401);
+        assertThat(browser.login(sales,code(sales)).statusCode()).isEqualTo(200);assertThat(browser.get("/api/staff/orders").statusCode()).isEqualTo(403);
+        jdbc.update("UPDATE app.staff_accounts SET active=false WHERE id=?",sales.id());assertThat(browser.get("/api/staff/me").statusCode()).isEqualTo(401);assertThat(browser.login(sales,code(sales)).statusCode()).isEqualTo(401);
     }
     @Test void recoveryIsSingleUseExpiringAndSafeUnderConcurrentAttempts() throws Exception {
         var owner=fixture(StaffRole.OWNER,false);String code=RecoveryCodes.generate().getFirst();
@@ -162,7 +162,7 @@ class StaffAccessIT {
     }
     @Test void reviewProjectionIsRoleScopedFilteredAndReadOnly() throws Exception {
         String name="Review "+UUID.randomUUID();UUID pending=orderFixture(name,"DELIVERY","PENDING");orderFixture(name,"PICKUP","PENDING");orderFixture(name,"DELIVERY","CONFIRMED");
-        var sales=new Browser();var account=fixture(StaffRole.SALES,false);assertThat(sales.login(account,"").statusCode()).isEqualTo(200);
+        var sales=new Browser();var account=fixture(StaffRole.SALES,false);assertThat(sales.login(account,code(account)).statusCode()).isEqualTo(200);
         String query=URLEncoder.encode(name,java.nio.charset.StandardCharsets.UTF_8);
         var result=sales.get("/api/staff/orders?q="+query+"&fulfilment=DELIVERY&size=1");assertThat(result.statusCode()).isEqualTo(200);
         var page=JSON.readTree(result.body());assertThat(page.get("total").asInt()).isEqualTo(1);assertThat(page.get("items").get(0).get("summary").get("id").asText()).isEqualTo(pending.toString());
@@ -171,14 +171,14 @@ class StaffAccessIT {
         assertThat(sales.get("/api/staff/orders?size=51").statusCode()).isEqualTo(400);
         assertThat(sales.get("/api/staff/orders?q=%25%27%20OR%201%3D1--").statusCode()).isEqualTo(200);
         assertThat(sales.get("/api/staff/orders/"+UUID.randomUUID()).statusCode()).isEqualTo(404);
-        var inventory=new Browser();var inv=fixture(StaffRole.INVENTORY,false);inventory.login(inv,"");
+        var inventory=new Browser();var inv=fixture(StaffRole.INVENTORY,false);inventory.login(inv,code(inv));
         assertThat(inventory.get("/api/staff/orders/"+pending).statusCode()).isEqualTo(403);
         assertThat(jdbc.queryForObject("SELECT status FROM app.customer_orders WHERE id=?",String.class,pending)).isEqualTo("PENDING");
         assertThat(jdbc.queryForObject("SELECT sum(s.reserved) FROM app.stock_balances s JOIN app.customer_order_items i ON i.variant_id=s.variant_id WHERE i.order_id=?",java.math.BigDecimal.class,pending)).isZero();
     }
     @Test void staffNoticeReadStateIsPersonalAndInventoryCannotReadOrderUpdates() throws Exception {
         UUID id=orderFixture("Notice "+UUID.randomUUID(),"PICKUP","PENDING");
-        var a=new Browser();var b=new Browser();a.login(fixture(StaffRole.SALES,false),"");b.login(fixture(StaffRole.SALES,false),"");
+        var a=new Browser();var b=new Browser();var first=fixture(StaffRole.SALES,false);var second=fixture(StaffRole.SALES,false);a.login(first,code(first));b.login(second,code(second));
         assertThat(a.post("/api/staff/notifications/"+id+"/read",Map.of()).statusCode()).isEqualTo(204);
         assertThat(a.post("/api/staff/notifications/"+id+"/read",Map.of()).statusCode()).isEqualTo(204);
         var mine=JSON.readTree(a.get("/api/staff/notifications").body());var theirs=JSON.readTree(b.get("/api/staff/notifications").body());
@@ -186,16 +186,17 @@ class StaffAccessIT {
         assertThat(java.util.stream.StreamSupport.stream(theirs.spliterator(),false).filter(n->n.get("id").asText().equals(id.toString())).findFirst().orElseThrow().get("readAt").isNull()).isTrue();
         assertThat(a.get("/api/staff/notifications").body()).doesNotContain("Private test address","Private test instruction","+255712345678");
         assertThat(a.post("/api/staff/notifications/"+UUID.randomUUID()+"/read",Map.of()).statusCode()).isEqualTo(404);
-        var inventory=new Browser();inventory.login(fixture(StaffRole.INVENTORY,false),"");assertThat(inventory.post("/api/staff/notifications/"+id+"/read",Map.of()).statusCode()).isEqualTo(403);
+        var inventory=new Browser();var stock=fixture(StaffRole.INVENTORY,false);inventory.login(stock,code(stock));assertThat(inventory.post("/api/staff/notifications/"+id+"/read",Map.of()).statusCode()).isEqualTo(403);
     }
     @AfterAll void exportOptionalBrowserFixtures() throws Exception {
         if(!Boolean.getBoolean("fpa.test.browser-fixtures"))return;
         // FoundationIT's guarded datasource accepts only loopback finishers_test with its dedicated role.
         assertThat(jdbc.queryForObject("SELECT current_database()",String.class)).isEqualTo("finishers_test");
         assertThat(jdbc.queryForObject("SELECT current_user",String.class)).isEqualTo("finishers_test");
-        var owner=fixture(StaffRole.OWNER,false);var sales=fixture(StaffRole.SALES,true);var inventory=fixture(StaffRole.INVENTORY,false);var delivery=fixture(StaffRole.DELIVERY,false);
+        var owner=fixture(StaffRole.OWNER,false);var sales=StaffFixtures.insert(jdbc,passwords,clock,"test-",StaffRole.SALES,PASSWORD,true,false);var inventory=fixture(StaffRole.INVENTORY,false);var delivery=fixture(StaffRole.DELIVERY,false);
         String name="Browser review "+UUID.randomUUID();UUID id=orderFixture(name,"DELIVERY","PENDING");
-        var fixture=Map.of("owner",owner.username(),"ownerSecret",Totp.base32(owner.secret()),"sales",sales.username(),"inventory",inventory.username(),"delivery",delivery.username(),"password",PASSWORD,"orderId",id.toString(),"contactName",name,"mfaKey",Base64.getEncoder().encodeToString(new byte[32]));
+        var fixture=new HashMap<String,String>(Map.of("owner",owner.username(),"ownerSecret",Totp.base32(owner.secret()),"sales",sales.username(),"inventory",inventory.username(),"inventorySecret",Totp.base32(inventory.secret()),"delivery",delivery.username(),"deliverySecret",Totp.base32(delivery.secret())));
+        fixture.putAll(Map.of("password",PASSWORD,"orderId",id.toString(),"contactName",name,"mfaKey",Base64.getEncoder().encodeToString(new byte[32])));
         java.nio.file.Path root=java.nio.file.Files.isDirectory(java.nio.file.Path.of("frontend"))?java.nio.file.Path.of(""):java.nio.file.Path.of("..");
         java.nio.file.Files.createDirectories(root.resolve(".local"));
         java.nio.file.Files.writeString(root.resolve(".local/staff-browser-fixtures.json"),JSON.writeValueAsString(fixture));
@@ -213,13 +214,13 @@ class StaffAccessIT {
         jdbc.update("INSERT INTO app.stock_balances(variant_id,branch_code,on_hand,reserved) VALUES(?,'TARIME',5,2) ON CONFLICT (variant_id,branch_code) DO UPDATE SET on_hand=5,reserved=2",variant);
         jdbc.update("INSERT INTO app.order_confirmations(order_id,actor_id,branch_code,delivery_fee,agreed_total,agreement_note) VALUES(?,?,'TARIME',0,37,'Customer agreed by phone')",id,sales.id());
         jdbc.update("INSERT INTO app.stock_reservations VALUES(?,?,'TARIME',2,2)",id,variant);
-        var desk=new Browser();desk.login(sales,"");
+        var desk=new Browser();desk.login(sales,code(sales));
         String path="/api/staff/fulfilment/"+id;
         assertThat(desk.post(path,Map.of("target","READY_FOR_DELIVERY","driver",assigned.id())).statusCode()).isEqualTo(200);
-        var stranger=new Browser();stranger.login(other,"");
+        var stranger=new Browser();stranger.login(other,code(other));
         assertThat(stranger.get("/api/staff/fulfilment").body()).doesNotContain(id.toString());
         assertThat(stranger.post(path,Map.of("target","OUT_FOR_DELIVERY")).statusCode()).isEqualTo(404);
-        var driver=new Browser();driver.login(assigned,"");
+        var driver=new Browser();driver.login(assigned,code(assigned));
         assertThat(driver.post(path,Map.of("target","OUT_FOR_DELIVERY")).statusCode()).isEqualTo(200);
         assertThat(driver.post(path,Map.of("target","OUT_FOR_DELIVERY")).statusCode()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT on_hand FROM app.stock_balances WHERE branch_code='TARIME' AND variant_id=?",Integer.class,variant)).isEqualTo(3);
@@ -234,7 +235,7 @@ class StaffAccessIT {
         jdbc.update("UPDATE app.products SET published=true WHERE id IN (SELECT product_id FROM app.customer_order_items WHERE order_id=?)",id);
         jdbc.update("UPDATE app.product_variants SET published=true WHERE id IN (SELECT variant_id FROM app.customer_order_items WHERE order_id=?)",id);
         jdbc.update("UPDATE app.categories SET published=true WHERE id IN (SELECT category_id FROM app.products WHERE id IN (SELECT product_id FROM app.customer_order_items WHERE order_id=?))",id);
-        var b=new Browser();var f=fixture(StaffRole.SALES,false);assertThat(b.login(f,"").statusCode()).isEqualTo(200);
+        var b=new Browser();var f=fixture(StaffRole.SALES,false);assertThat(b.login(f,code(f)).statusCode()).isEqualTo(200);
         var agreement=Map.of("deliveryFee",0,"note","Customer agreed by phone today to Tarime pickup and total 37 TZS.");
         String token=b.csrf;b.csrf="invalid";assertThat(b.post("/api/staff/orders/"+id+"/confirm",agreement).statusCode()).isEqualTo(403);b.csrf=token;
         var response=b.post("/api/staff/orders/"+id+"/confirm",agreement);assertThat(response.statusCode()).isEqualTo(200);assertThat(response.body()).contains("CONFIRMED","TARIME");

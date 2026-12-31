@@ -6,7 +6,7 @@ import java.security.Principal;
 import java.util.UUID;
 
 /** Session snapshot only. Every protected staff operation validates its current version and role. */
-public record StaffPrincipal(UUID id,String username,String name,StaffRole role,long version,boolean passwordChangeRequired)
+public record StaffPrincipal(UUID id,String username,String name,StaffRole role,long version,boolean passwordChangeRequired,boolean mfaEnrolled)
         implements Principal,Serializable {
     @Override public String getName(){return "staff:"+id;}
 }

@@ -16,12 +16,12 @@ import java.util.UUID;
 public class StaffSecretVault implements africa.finishers.identity.application.StaffSecrets {
     private final String key;
     public StaffSecretVault(@Value("${FPA_STAFF_MFA_KEY:}") String key){this.key=key;}
-    public String encrypt(UUID staff,byte[] secret){
+    @Override public String encrypt(UUID staff,byte[] secret){
         byte[] nonce=new byte[12];new SecureRandom().nextBytes(nonce);
         byte[] encrypted=crypt(Cipher.ENCRYPT_MODE,staff,nonce,secret);
         return Base64.getEncoder().encodeToString(ByteBuffer.allocate(nonce.length+encrypted.length).put(nonce).put(encrypted).array());
     }
-    public byte[] decrypt(UUID staff,String stored){
+    @Override public byte[] decrypt(UUID staff,String stored){
         try{
             byte[] bytes=Base64.getDecoder().decode(stored);
             if(bytes.length<29)throw new IllegalArgumentException();
