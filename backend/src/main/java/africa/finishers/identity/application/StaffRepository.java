@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface StaffRepository {
-    record Stored(StaffPrincipal profile,String passwordHash,boolean active,String encryptedSecret,long lastStep) {
+    record Stored(StaffPrincipal profile,String passwordHash,boolean active,String encryptedSecret,long lastStep,String pendingSecret,java.time.Instant pendingAt) {
         @Override public String toString(){return "StoredStaff[redacted]";}
     }
     Optional<Stored> findUsername(String username,boolean lock);
@@ -19,4 +19,10 @@ public interface StaffRepository {
     void changeAccess(UUID actor,UUID id,String name,StaffRole role,boolean active);
     void changePassword(UUID id,String hash);
     void audit(UUID actor,String event,UUID target);
+    /** Replaces any earlier unconfirmed key; the active secret is never touched. */
+    void savePendingSecret(UUID id,String encrypted,java.time.Instant at);
+    /** Promotes the pending key to the active secret, records the used step and ends other sessions. */
+    void activatePending(UUID id,long step);
+    /** Clears the active and pending secrets and the used step, and ends every session. Never applies to an Owner. */
+    boolean resetAuthenticator(UUID actor,UUID id);
 }

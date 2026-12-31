@@ -15,7 +15,8 @@ public class JdbcStaffRepository implements StaffRepository {
     private final JdbcTemplate jdbc;
     public JdbcStaffRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
     private static final RowMapper<Stored> STORED=(r,n)->new Stored(new StaffPrincipal(r.getObject("id",UUID.class),r.getString("username"),r.getString("name"),
-            StaffRole.valueOf(r.getString("role")),r.getLong("session_version"),r.getBoolean("password_change_required")),r.getString("password_hash"),r.getBoolean("active"),r.getString("mfa_secret_encrypted"),r.getLong("mfa_last_step"));
+            StaffRole.valueOf(r.getString("role")),r.getLong("session_version"),r.getBoolean("password_change_required"),r.getString("mfa_secret_encrypted")!=null),r.getString("password_hash"),r.getBoolean("active"),r.getString("mfa_secret_encrypted"),r.getLong("mfa_last_step"),
+            r.getString("mfa_pending_secret_encrypted"),r.getTimestamp("mfa_pending_at")==null?null:r.getTimestamp("mfa_pending_at").toInstant());
     public Optional<Stored> findUsername(String username,boolean lock){return jdbc.query("SELECT * FROM app.staff_accounts WHERE username=?"+(lock?" FOR UPDATE":""),STORED,username).stream().findFirst();}
     public Optional<Stored> findId(UUID id,boolean lock){return jdbc.query("SELECT * FROM app.staff_accounts WHERE id=?"+(lock?" FOR UPDATE":""),STORED,id).stream().findFirst();}
     public void recordLogin(Stored staff,long step){
@@ -26,8 +27,8 @@ public class JdbcStaffRepository implements StaffRepository {
         boolean consumed=jdbc.update("UPDATE app.staff_recovery_codes SET used_at=now() WHERE staff_id=? AND code_hash=? AND used_at IS NULL AND expires_at>now()",id,hash)==1;
         if(consumed)audit(id,"STAFF_RECOVERY_CODE_USED",id);return consumed;
     }
-    public List<Account> accounts(){return jdbc.query("SELECT id,username,name,role,session_version,password_change_required,active FROM app.staff_accounts ORDER BY name,id",
-            (r,n)->new Account(new StaffPrincipal(r.getObject("id",UUID.class),r.getString("username"),r.getString("name"),StaffRole.valueOf(r.getString("role")),r.getLong("session_version"),r.getBoolean("password_change_required")),r.getBoolean("active")));}
+    public List<Account> accounts(){return jdbc.query("SELECT id,username,name,role,session_version,password_change_required,active,mfa_secret_encrypted IS NOT NULL AS enrolled FROM app.staff_accounts ORDER BY name,id",
+            (r,n)->new Account(new StaffPrincipal(r.getObject("id",UUID.class),r.getString("username"),r.getString("name"),StaffRole.valueOf(r.getString("role")),r.getLong("session_version"),r.getBoolean("password_change_required"),r.getBoolean("enrolled")),r.getBoolean("active")));}
     public void create(UUID actor,UUID id,String username,String name,StaffRole role,String passwordHash){
         jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash) VALUES(?,?,?,?,?)",id,username,name,role.name(),passwordHash);audit(actor,"STAFF_CREATED",id);
     }
@@ -36,6 +37,22 @@ public class JdbcStaffRepository implements StaffRepository {
     }
     public void changePassword(UUID id,String hash){
         jdbc.update("UPDATE app.staff_accounts SET password_hash=?,password_change_required=false,session_version=session_version+1 WHERE id=?",hash,id);audit(id,"STAFF_PASSWORD_CHANGED",id);
+    }
+    public void savePendingSecret(UUID id,String encrypted,java.time.Instant at){
+        jdbc.update("UPDATE app.staff_accounts SET mfa_pending_secret_encrypted=?,mfa_pending_at=? WHERE id=? AND mfa_secret_encrypted IS NULL",encrypted,java.sql.Timestamp.from(at),id);
+        audit(id,"STAFF_AUTHENTICATOR_ENROLMENT_STARTED",id);
+    }
+    public void activatePending(UUID id,long step){
+        jdbc.update("""
+                UPDATE app.staff_accounts SET mfa_secret_encrypted=mfa_pending_secret_encrypted,mfa_pending_secret_encrypted=NULL,mfa_pending_at=NULL,
+                 mfa_last_step=?,session_version=session_version+1 WHERE id=? AND mfa_secret_encrypted IS NULL AND mfa_pending_secret_encrypted IS NOT NULL""",step,id);
+        audit(id,"STAFF_AUTHENTICATOR_ENROLLED",id);
+    }
+    public boolean resetAuthenticator(UUID actor,UUID id){
+        boolean done=jdbc.update("""
+                UPDATE app.staff_accounts SET mfa_secret_encrypted=NULL,mfa_pending_secret_encrypted=NULL,mfa_pending_at=NULL,mfa_last_step=-1,session_version=session_version+1
+                 WHERE id=? AND role<>'OWNER'""",id)==1;
+        if(done)audit(actor,"STAFF_AUTHENTICATOR_RESET",id);return done;
     }
     public void audit(UUID actor,String event,UUID target){
         jdbc.update("INSERT INTO app.audit_events(event_id,occurred_at,actor_id,actor_type,event_type,target_type,target_reference) VALUES(?,now(),?,'STAFF',?,'STAFF_ACCOUNT',?)",UUID.randomUUID(),actor,event,target.toString());

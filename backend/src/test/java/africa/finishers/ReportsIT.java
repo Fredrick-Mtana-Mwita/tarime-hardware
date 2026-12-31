@@ -53,12 +53,9 @@ class ReportsIT {
         }
     }
     Browser staff(StaffRole role) throws Exception {
-        UUID id=UUID.randomUUID();byte[] secret=role==StaffRole.OWNER?Totp.newSecret():null;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,?,?,?,false,?)",
-                id,"reports-"+id,"Reports "+role,role.name(),passwords.encode(PASSWORD),secret==null?null:vault.encrypt(id,secret));
+        var account=StaffFixtures.insert(jdbc,passwords,clock,"reports-",role,PASSWORD);UUID id=account.id();
         var b=new Browser();b.id=id;b.csrf=JSON.readTree(b.get("/api/security/csrf").body()).get("token").asText();
-        String code=secret==null?"":Totp.code(secret,clock.instant().getEpochSecond()/30,6);
-        assertThat(b.post("/api/staff/auth/login",Map.of("username","reports-"+id,"password",PASSWORD,"code",code)).statusCode()).isEqualTo(200);
+        assertThat(b.post("/api/staff/auth/login",Map.of("username",account.username(),"password",PASSWORD,"code",account.code())).statusCode()).isEqualTo(200);
         b.csrf=JSON.readTree(b.get("/api/security/csrf").body()).get("token").asText();return b;
     }
     record Fixture(UUID order,UUID variant){}
