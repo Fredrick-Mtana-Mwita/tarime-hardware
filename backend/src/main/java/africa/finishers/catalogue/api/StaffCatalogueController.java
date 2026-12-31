@@ -57,6 +57,6 @@ public class StaffCatalogueController {
     /** Public only while a published product uses the photo. */
     @GetMapping("/api/product-images/{sha}.jpg") public ResponseEntity<byte[]> publicPhoto(@PathVariable String sha){
         var image=catalogue.publicImage(sha);
-        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).eTag('"'+image.sha256()+'"').cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic()).body(image.bytes());
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).eTag('"'+image.sha256()+'"').cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable()).body(image.bytes());
     }
 }
