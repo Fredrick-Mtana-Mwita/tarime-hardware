@@ -77,6 +77,56 @@ class OwnerSetupIT {
             assertThat(String.join("",answers.shown)).contains("first.owner").doesNotContain(PASSWORD);
         });
     }
+    static void giveOwnerAnAuthenticator(Connection connection) throws Exception {
+        try(var statement=connection.createStatement()){
+            statement.executeUpdate("UPDATE app.staff_accounts SET mfa_secret_encrypted='stored-encrypted',mfa_last_step=7,mfa_pending_secret_encrypted=NULL,mfa_recovery_pending=false WHERE role='OWNER'");
+            statement.executeUpdate("INSERT INTO app.staff_recovery_codes(staff_id,code_hash,expires_at) SELECT id,repeat('a',64),now()+interval '1 day' FROM app.staff_accounts WHERE role='OWNER'");
+        }
+    }
+    @Test void thePasswordResetKeepsTheOwnersAuthenticatorAndRecoveryCodes() throws Exception {
+        rolledBack(true,connection->{
+            enroll(connection,new Answers(PASSWORD));giveOwnerAnAuthenticator(connection);
+            reset(connection,new Answers(PASSWORD));
+            try(var statement=connection.createStatement();var row=statement.executeQuery("SELECT mfa_secret_encrypted,(SELECT count(*) FROM app.staff_recovery_codes) FROM app.staff_accounts")){
+                row.next();assertThat(row.getString(1)).isEqualTo("stored-encrypted");assertThat(row.getInt(2)).isEqualTo(1);
+            }
+        });
+    }
+    @Test void theAuthenticatorResetClearsTheSecretAndCodesEndsSessionsAndIsAudited() throws Exception {
+        rolledBack(true,connection->{
+            enroll(connection,new Answers(PASSWORD));giveOwnerAnAuthenticator(connection);
+            String hash;
+            try(var statement=connection.createStatement();var row=statement.executeQuery("SELECT password_hash FROM app.staff_accounts")){row.next();hash=row.getString(1);}
+            OwnerSetup.clearAuthenticator(connection,"first.owner");
+            try(var statement=connection.createStatement();var row=statement.executeQuery("""
+                    SELECT mfa_secret_encrypted IS NULL AND mfa_pending_secret_encrypted IS NULL AND mfa_last_step=-1 AND NOT mfa_recovery_pending AND session_version=1,
+                     password_hash,(SELECT count(*) FROM app.staff_recovery_codes),
+                     (SELECT count(*) FROM app.audit_events WHERE event_type='OWNER_AUTHENTICATOR_RESET' AND actor_id=s.id AND target_reference=s.id::text) FROM app.staff_accounts s""")){
+                row.next();assertThat(row.getBoolean(1)).isTrue();assertThat(row.getString(2)).as("the password is not touched").isEqualTo(hash);
+                assertThat(row.getInt(3)).isZero();assertThat(row.getInt(4)).isEqualTo(1);
+            }
+            assertThatThrownBy(()->OwnerSetup.clearAuthenticator(connection,"someone.else")).hasMessageContaining("changed");
+        });
+    }
+    @Test void theAuthenticatorResetOnlyAppliesToAnOwnerAndNeedsTheTypedPhrase() throws Exception {
+        rolledBack(true,connection->{
+            enroll(connection,new Answers(PASSWORD));giveOwnerAnAuthenticator(connection);
+            try(var statement=connection.createStatement()){
+                statement.executeUpdate("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(gen_random_uuid(),'a.sales','A Sales','SALES','x',false,'keep-me')");
+            }
+            assertThatThrownBy(()->OwnerSetup.clearAuthenticator(connection,"a.sales")).hasMessageContaining("changed");
+            try(var statement=connection.createStatement();var row=statement.executeQuery("SELECT mfa_secret_encrypted FROM app.staff_accounts WHERE username='a.sales'")){row.next();assertThat(row.getString(1)).isEqualTo("keep-me");}
+        });
+        for(String answer:new String[]{"","reset authenticator","yes","RESET","RESET AUTHENTICATOR now"}){
+            var terminal=new Answers(PASSWORD){@Override public String ask(String prompt){asked.add(prompt);return answer;}};
+            assertThatThrownBy(()->OwnerSetup.confirmedOwner(terminal,List.of("first.owner"))).hasMessageContaining("Cancelled");
+        }
+        var accepted=new Answers(PASSWORD){@Override public String ask(String prompt){asked.add(prompt);return "RESET AUTHENTICATOR";}};
+        assertThat(OwnerSetup.confirmedOwner(accepted,List.of("first.owner"))).isEqualTo("first.owner");
+        assertThat(String.join("",accepted.shown)).doesNotContain(PASSWORD);
+        var wrongName=new Answers(PASSWORD){@Override public String ask(String prompt){asked.add(prompt);return "nobody";}};
+        assertThatThrownBy(()->OwnerSetup.confirmedOwner(wrongName,List.of("first.owner","second.owner"))).hasMessageContaining("not an Owner");
+    }
     @Test void aMistypedPasswordStopsTheSetup() throws Exception {
         rolledBack(true,connection->{
             assertThatThrownBy(()->enroll(connection,new Answers("something else entirely"))).hasMessageContaining("do not match");

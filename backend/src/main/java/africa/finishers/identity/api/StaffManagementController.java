@@ -28,6 +28,8 @@ public class StaffManagementController {
     public List<StaffAccounts.ManagedAccount> list(Authentication auth){return staff.list(StaffAuthController.principal(auth));}
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public StaffAccounts.ManagedAccount create(Authentication auth,@Valid @RequestBody Create body){return staff.create(StaffAuthController.principal(auth),body.username(),body.name(),body.role(),body.temporaryPassword());}
+    @PostMapping("/{id}/reset-authenticator")
+    public StaffAccounts.ManagedAccount resetAuthenticator(Authentication auth,@PathVariable UUID id){return staff.resetAuthenticator(StaffAuthController.principal(auth),id);}
     @PutMapping("/{id}")
     public StaffAccounts.ManagedAccount change(Authentication auth,@PathVariable UUID id,@Valid @RequestBody Change body){return staff.change(StaffAuthController.principal(auth),id,body.revision(),body.name(),body.role(),body.active());}
     @PostMapping("/{id}/password")

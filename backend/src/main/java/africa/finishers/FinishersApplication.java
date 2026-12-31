@@ -12,11 +12,12 @@ import java.time.Clock;
 public class FinishersApplication {
     public static void main(String[] args) throws Exception {
         String tool=args.length==1?args[0]:"";
-        if(java.util.List.of("--setup-owner","--setup-production-owner","--reset-owner-password","--reset-production-owner-password").contains(tool)){
+        if(java.util.List.of("--setup-owner","--setup-production-owner","--reset-owner-password","--reset-production-owner-password","--reset-owner-authenticator","--reset-production-owner-authenticator").contains(tool)){
             try{
                 switch(tool){
                     case "--setup-owner"->OwnerSetup.main(new String[0]);
                     case "--setup-production-owner"->OwnerSetup.hostedMain();
+                    case "--reset-owner-authenticator","--reset-production-owner-authenticator"->OwnerSetup.resetAuthenticatorMain(tool.equals("--reset-production-owner-authenticator"));
                     default->OwnerSetup.resetMain(tool.equals("--reset-production-owner-password"));
                 }
             }catch(IllegalArgumentException|IllegalStateException problem){stop(problem.getMessage());}

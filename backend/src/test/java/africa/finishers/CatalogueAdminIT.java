@@ -28,6 +28,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -41,7 +43,7 @@ class CatalogueAdminIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
-        FoundationIT.isolatedDatabase(registry);
+        FoundationIT.isolatedDatabase(registry);StaffFixtures.configure(registry);
     }
     List<UUID> shownSamples=List.of();
     @BeforeEach void rememberSamples(){shownSamples=jdbc.queryForList("SELECT id FROM app.products WHERE sample_data AND published AND NOT archived",UUID.class);}
@@ -52,9 +54,8 @@ class CatalogueAdminIT {
     }
 
     StaffPrincipal actor(StaffRole role){
-        UUID id=UUID.randomUUID();String name="catalogue-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",id,name,role+" tester",role.name(),passwords.encode("Catalogue integration password 2026!"));
-        return new StaffPrincipal(id,name,role+" tester",role,0,false);
+        var account=StaffFixtures.insert(jdbc,passwords,java.time.Clock.systemUTC(),"catalogue-",role,"Catalogue integration password 2026!");
+        return new StaffPrincipal(account.id(),account.username(),role+" tester",role,0,false,true,false);
     }
     UUID category(boolean published){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.categories(id,slug,name,published) VALUES(?,?,?,?)",id,"cat-"+id,"Catalogue test",published);return id;}
     static String code(){return "CAT-"+UUID.randomUUID().toString().substring(0,13).toUpperCase();}

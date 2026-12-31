@@ -35,7 +35,7 @@ class ReportsIT {
     static final String PASSWORD="Reports test passphrase 2026!";
     static final String TODAY=LocalDate.now(ZoneId.of("Africa/Dar_es_Salaam")).toString();
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry registry) throws Exception {
-        FoundationIT.isolatedDatabase(registry);
+        FoundationIT.isolatedDatabase(registry);StaffFixtures.configure(registry);
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
 
@@ -49,11 +49,9 @@ class ReportsIT {
         }
     }
     Browser staff(StaffRole role) throws Exception {
-        UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",
-                id,"reports-"+id,"Reports "+role,role.name(),passwords.encode(PASSWORD));
+        var account=StaffFixtures.insert(jdbc,passwords,clock,"reports-",role,PASSWORD);UUID id=account.id();
         var b=new Browser();b.id=id;b.csrf=JSON.readTree(b.get("/api/security/csrf").body()).get("token").asText();
-        assertThat(b.post("/api/staff/auth/login",Map.of("username","reports-"+id,"password",PASSWORD)).statusCode()).isEqualTo(200);
+        assertThat(b.post("/api/staff/auth/login",Map.of("username",account.username(),"password",PASSWORD,"code",account.code())).statusCode()).isEqualTo(200);
         b.csrf=JSON.readTree(b.get("/api/security/csrf").body()).get("token").asText();return b;
     }
     record Fixture(UUID order,UUID variant){}

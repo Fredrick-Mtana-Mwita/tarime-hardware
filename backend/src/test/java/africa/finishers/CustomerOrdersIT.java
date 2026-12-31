@@ -173,8 +173,8 @@ class CustomerOrdersIT {
     @Autowired africa.finishers.orders.application.OrderConfirmation confirmation;
     africa.finishers.identity.application.StaffPrincipal sales(){
         UUID id=UUID.randomUUID();String username="branch-"+id;
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,'Branch test sales','SALES','test-only',false)",id,username);
-        return new africa.finishers.identity.application.StaffPrincipal(id,username,"Branch test sales",africa.finishers.identity.domain.StaffRole.SALES,0,false);
+        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted) VALUES(?,?,'Branch test sales','SALES','test-only',false,?)",id,username,StaffFixtures.VAULT.encrypt(id,africa.finishers.identity.domain.Totp.newSecret()));
+        return new africa.finishers.identity.application.StaffPrincipal(id,username,"Branch test sales",africa.finishers.identity.domain.StaffRole.SALES,0,false,true,false);
     }
     africa.finishers.orders.application.OrderConfirmation.Agreement agreed(String fee){return new africa.finishers.orders.application.OrderConfirmation.Agreement(new BigDecimal(fee),"Customer agreed by phone today to branch, items and final total.");}
     @Test void branchesAreRequiredAndCannotBorrowStock(){
