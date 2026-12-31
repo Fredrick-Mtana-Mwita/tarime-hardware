@@ -12,6 +12,8 @@ In IntelliJ's Terminal, from the project root:
 
 The script packages the current backend, starts/reuses the project-owned PostgreSQL instance, and opens private enrollment. It applies the development migrations and accepts only loopback `finishers_dev` with its dedicated user. It refuses enrollment once any staff account exists. No public bootstrap endpoint, real Owner account or default password is installed by development/tests.
 
+For the hosted production database use the separate, explicit mode described in [owner-setup-production](owner-setup-production.md) (`scripts/setup-owner-production.ps1`): environment-variable configuration only, TLS required for remote hosts, typed database-name confirmation, no secrets written to disk, and an MFA key identical to the hosting service's.
+
 Enter your own name, username and private password. Add the displayed manual key to a compatible free authenticator: time-based, SHA1, six digits, 30 seconds. Verify a current code, securely save the ten displayed recovery codes offline and acknowledge that they are saved. Cancellation or failed verification does not create an Owner.
 
 Restart **Full Stack - local**, then open [staff sign-in](http://127.0.0.1:5173/#/staff/login), also linked in the storefront footer. Wait for a fresh code: the enrollment code has been consumed. Normal subsequent startup remains the existing IntelliJ Run configuration.

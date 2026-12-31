@@ -1,21 +1,27 @@
 package africa.finishers.devtools;
 
-import africa.finishers.identity.domain.Totp;
-import africa.finishers.identity.domain.RecoveryCodes;
-import africa.finishers.identity.infrastructure.StaffSecretVault;
-import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
-import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.flywaydb.core.Flyway;
 import java.io.Console;
 import java.nio.file.*;
 import java.sql.*;
-import java.time.Instant;
 import java.util.*;
 
-/** Local-only, interactive first-Owner enrollment. No HTTP bootstrap, default password or loggable secret arguments. */
+/**
+ * Interactive first-Owner enrollment. No HTTP bootstrap, default password or loggable secret arguments.
+ * Development mode (no arguments) is local-only; {@code --production} targets a hosted database from environment variables.
+ */
 public final class OwnerSetup {
     private OwnerSetup(){}
     public static void main(String[] args) throws Exception {
+        if(args.length==1&&args[0].equals("--production")){
+            try{production(System.console(),System.getenv());}
+            catch(Exception e){System.err.println("Owner setup stopped: "+e.getMessage()+" Nothing was saved.");System.exit(1);}
+            return;
+        }
+        development();
+    }
+
+    private static void development() throws Exception {
         Console console=System.console();
         if(console==null)throw new IllegalStateException("Owner setup requires a private interactive terminal. Run scripts/setup-owner.ps1 in IntelliJ's Terminal.");
         Path root=Path.of("").toAbsolutePath().normalize(),file=root.resolve("backend/.env");
@@ -27,60 +33,46 @@ public final class OwnerSetup {
                 .defaultSchema("app").schemas("app").locations("classpath:db/migration","classpath:db/dev")
                 .cleanDisabled(true).load().migrate();
         try(Connection connection=DriverManager.getConnection(url,user,settings.getProperty("FPA_DB_PASSWORD"))){
-            connection.setAutoCommit(false);
-            try{
-                try(var lock=connection.createStatement()){lock.execute("SELECT pg_advisory_xact_lock(735492001)");}
-                try(var query=connection.createStatement();var rows=query.executeQuery("SELECT count(*) FROM app.staff_accounts")){
-                    rows.next();if(rows.getLong(1)!=0)throw new IllegalStateException("Staff accounts already exist. Enrollment stopped; existing accounts and credentials were preserved.");
-                }
-                console.printf("Create the first named Owner. Secrets are shown only in this terminal; do not record or share this session.%n");
-                String name=required(console.readLine("Owner full name: ")),username=required(console.readLine("Staff username (3–60 lowercase letters/digits/dot/underscore/hyphen): ")).toLowerCase(Locale.ROOT);
-                if(name.length()<2||name.length()>100||name.chars().anyMatch(Character::isISOControl)||!username.matches("[a-z0-9][a-z0-9._-]{2,59}"))throw new IllegalArgumentException("Invalid Owner name or username.");
-                char[] entered=console.readPassword("Create a private password (12–128 characters): "),again=console.readPassword("Repeat password: ");
-                if(entered==null||again==null)throw new IllegalStateException("Setup cancelled.");
-                String hash;
+            OwnerEnrollment.run(console,connection,()->{
                 try{
-                    if(entered.length<12||entered.length>128||!Arrays.equals(entered,again))throw new IllegalArgumentException("Passwords do not match or have invalid length.");
-                    var passwords=new DelegatingPasswordEncoder("pbkdf2",Map.of("pbkdf2",Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8()));
-                    hash=passwords.encode(new String(entered));
-                }finally{Arrays.fill(entered,'\0');Arrays.fill(again,'\0');}
-                // Approved setup policy: authenticator plus ten single-use offline codes.
-                boolean recovery=true;
-                console.printf("Owner recovery uses ten offline codes, each usable once with your password, expiring after 365 days.%n");
-                UUID id=UUID.randomUUID();byte[] secret=Totp.newSecret();
-                String key=System.getenv("FPA_STAFF_MFA_KEY");
-                if(key==null||key.isBlank())key=settings.getProperty("FPA_STAFF_MFA_KEY","");
-                if(key.isBlank()){
-                    byte[] bytes=new byte[32];new java.security.SecureRandom().nextBytes(bytes);key=Base64.getEncoder().encodeToString(bytes);Arrays.fill(bytes,(byte)0);
-                    Files.writeString(file,"\nFPA_STAFF_MFA_KEY="+key+"\n",StandardOpenOption.APPEND);
-                }
-                if(Base64.getDecoder().decode(key).length!=32)throw new IllegalStateException("The configured MFA encryption key is invalid; it was not overwritten.");
-                String encoded=new StaffSecretVault(key).encrypt(id,secret);
-                console.printf("%nAdd an authenticator entry: Tarime Hardware / %s%nManual setup key: %s%nTime based, SHA1, 6 digits, 30-second interval.%n",username,Totp.base32(secret));
-                char[] typed=console.readPassword("Enter the current six-digit authenticator code to finish enrollment: ");
-                long step;
-                try{step=Totp.match(secret,typed==null?"":new String(typed),Instant.now().getEpochSecond(),-1);}
-                finally{Arrays.fill(secret,(byte)0);if(typed!=null)Arrays.fill(typed,'\0');}
-                if(step<0)throw new IllegalArgumentException("Authenticator verification failed. No Owner account was created.");
-                try(var statement=connection.prepareStatement("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required,mfa_secret_encrypted,mfa_last_step) VALUES(?,?,?,'OWNER',?,false,?,?)")){
-                    statement.setObject(1,id);statement.setString(2,username);statement.setString(3,name);statement.setString(4,hash);statement.setString(5,encoded);statement.setLong(6,step);statement.executeUpdate();
-                }
-                List<String> codes=recovery?RecoveryCodes.generate():List.of();
-                for(String code:codes)try(var statement=connection.prepareStatement("INSERT INTO app.staff_recovery_codes(staff_id,code_hash,expires_at) VALUES(?,?,now()+interval '365 days')")){
-                    statement.setObject(1,id);statement.setString(2,RecoveryCodes.hash(code));statement.executeUpdate();
-                }
-                try(var statement=connection.prepareStatement("INSERT INTO app.audit_events(event_id,occurred_at,actor_id,actor_type,event_type,target_type,target_reference) VALUES(?,now(),?,'STAFF','OWNER_ENROLLED','STAFF_ACCOUNT',?)")){
-                    statement.setObject(1,UUID.randomUUID());statement.setObject(2,id);statement.setString(3,id.toString());statement.executeUpdate();
-                }
-                if(recovery){
-                    console.printf("%nSave these recovery codes in a private offline location. Each code works once, together with your password:%n");
-                    codes.forEach(code->console.printf("%s%n",code));
-                    if(!"SAVED".equals(console.readLine("Type SAVED after securely saving the codes; any other response cancels enrollment: ")))throw new IllegalStateException("Enrollment cancelled. No Owner was created; discard the displayed codes.");
-                }
-                Files.writeString(file,"\nFPA_STAFF_RECOVERY_ENABLED="+recovery+"\n",StandardOpenOption.APPEND);
-                connection.commit();console.printf("%nOwner enrolled. Restart Full Stack - local, then open /#/staff/login. Wait for the next authenticator code before signing in.%n");
-            }catch(Exception exception){connection.rollback();throw exception;}
+                    String key=System.getenv("FPA_STAFF_MFA_KEY");
+                    if(key==null||key.isBlank())key=settings.getProperty("FPA_STAFF_MFA_KEY","");
+                    if(key.isBlank()){
+                        byte[] bytes=new byte[32];new java.security.SecureRandom().nextBytes(bytes);key=Base64.getEncoder().encodeToString(bytes);Arrays.fill(bytes,(byte)0);
+                        Files.writeString(file,"\nFPA_STAFF_MFA_KEY="+key+"\n",StandardOpenOption.APPEND);
+                    }
+                    return key;
+                }catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+            },()->{
+                try{Files.writeString(file,"\nFPA_STAFF_RECOVERY_ENABLED=true\n",StandardOpenOption.APPEND);}
+                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+            });
+            console.printf("%nOwner enrolled. Restart Full Stack - local, then open /#/staff/login. Wait for the next authenticator code before signing in.%n");
         }
     }
-    private static String required(String value){if(value==null)throw new IllegalStateException("Setup cancelled.");return value.strip();}
+
+    /** Production mode: configuration from environment only; migrations only; no file is read or written. */
+    static void production(Console console,Map<String,String> env) throws Exception {
+        if(console==null)throw new IllegalStateException("Owner setup requires a private interactive terminal.");
+        OwnerSetupChecks.requireAll(env);
+        String key=env.get("FPA_STAFF_MFA_KEY");
+        OwnerSetupChecks.requireValidKey(key);
+        var target=OwnerSetupChecks.parseTarget(env.get("FPA_DB_URL"));
+        console.printf("PRODUCTION owner setup.%nDatabase host: %s%nDatabase name: %s%n",target.host(),target.database());
+        if(!target.database().equals(console.readLine("Type the database name exactly to continue (anything else cancels): ")))
+            throw new IllegalStateException("Cancelled. Nothing was changed.");
+        String user=env.get("FPA_DB_USER"),password=env.get("FPA_DB_PASSWORD");
+        Flyway.configure().dataSource(target.url(),user,password)
+                .defaultSchema("app").schemas("app").locations(MIGRATIONS)
+                .cleanDisabled(true).load().migrate();
+        try(Connection connection=DriverManager.getConnection(target.url(),user,password)){
+            OwnerEnrollment.run(console,connection,()->key,()->{});
+        }
+        console.printf("%nOwner enrolled in the production database. Nothing was written to disk.%n"
+                +"Next: on the hosting service set FPA_STAFF_RECOVERY_ENABLED=true (without it, recovery codes are rejected at sign-in)%n"
+                +"and make sure FPA_STAFF_MFA_KEY is exactly the same key you used here (the app uses it to decrypt the authenticator secret),%n"
+                +"then restart the service and sign in at <your site>/#/staff/login. Wait for the next authenticator code before signing in.%n");
+    }
+    /** Production Flyway location. Only real migrations; development sample data must never be added here. */
+    static final String MIGRATIONS="classpath:db/migration";
 }
