@@ -17,11 +17,11 @@ All motion is CSS transforms. With the operating system's reduced-motion setting
 | --- | --- |
 | `public/images/design-1.jpg` to `design-9.jpg` | Inspiration pictures supplied by the client. 1 to 4 were already used by the home gallery. |
 | `public/images/design/exterior-1.jpg` to `exterior-3.jpg` | Generated with Higgsfield (Nano Banana 2) on 12 November 2026. |
-| `public/images/design/interior.mp4`, `exterior.mp4` | Optional animation clips. Not created yet. |
+| `public/images/design/interior.mp4`, `exterior.mp4` | Optional animation clips. Not created yet; the page ignores them until `designClipsShipped` in `media.ts` is set to `true`. |
 
 The exterior pictures are not in the repository yet. Run `.\scripts\fetch-design-media.ps1` once from the project root to download them and save them as JPEG files. Until then the page loads the originals (about 3 MB each) from Higgsfield's file server through the `remote` addresses in `src/features/design/media.ts`, which is slow on mobile data. After they are saved and committed, those `remote` entries can be removed.
 
-When `interior.mp4` and `exterior.mp4` are placed in `public/images/design`, the hero plays them automatically over the still pictures. Keep each under about 3 MB, 4:3, silent, 4 to 6 seconds, so they loop cleanly.
+When `interior.mp4` and `exterior.mp4` are placed in `public/images/design` and `designClipsShipped` in `src/features/design/media.ts` is set to `true`, the hero plays them automatically over the still pictures. Keep each under about 3 MB, 4:3, silent, 4 to 6 seconds, so they loop cleanly.
 
 ## Higgsfield status
 
