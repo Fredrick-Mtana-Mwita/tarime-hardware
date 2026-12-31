@@ -23,7 +23,7 @@ class OrderReturnsIT {
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
     static final String REASON="Customer brought back unopened bags the same week.";
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry registry) throws Exception {
-        FoundationIT.isolatedDatabase(registry);
+        FoundationIT.isolatedDatabase(registry);StaffFixtures.configure(registry);
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
 

@@ -34,7 +34,7 @@ class FinanceIT {
     static final JsonMapper JSON=JsonMapper.builder().build();
     static final String PASSWORD="Finance test passphrase 2026!";
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry registry) throws Exception {
-        FoundationIT.isolatedDatabase(registry);
+        FoundationIT.isolatedDatabase(registry);StaffFixtures.configure(registry);
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
 
@@ -52,11 +52,9 @@ class FinanceIT {
         JsonNode ledger(UUID order) throws Exception {return json(get("/api/staff/finance/orders/"+order));}
     }
     Browser staff(StaffRole role) throws Exception {
-        UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",
-                id,"finance-"+id,"Finance "+role,role.name(),passwords.encode(PASSWORD));
+        var account=StaffFixtures.insert(jdbc,passwords,clock,"finance-",role,PASSWORD);UUID id=account.id();
         var b=new Browser();b.staffId=id;b.token();
-        assertThat(b.post("/api/staff/auth/login",Map.of("username","finance-"+id,"password",PASSWORD)).statusCode()).isEqualTo(200);
+        assertThat(b.post("/api/staff/auth/login",Map.of("username",account.username(),"password",PASSWORD,"code",account.code())).statusCode()).isEqualTo(200);
         b.token();return b;
     }
     /** A delivery order of 37 TZS materials plus a 13 TZS fee: 50 TZS in total. */

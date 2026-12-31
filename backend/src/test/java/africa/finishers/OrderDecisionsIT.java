@@ -29,20 +29,20 @@ class OrderDecisionsIT {
     static final String PASSWORD="Order decision passphrase 2026!";
     static final String REASON="The requested tiles are discontinued by the supplier.";
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry registry) throws Exception {
-        FoundationIT.isolatedDatabase(registry);
+        FoundationIT.isolatedDatabase(registry);StaffFixtures.configure(registry);
     }
     @BeforeEach void resetThrottle(){jdbc.update("DELETE FROM app.auth_rate_limits");}
 
+    final java.util.Map<UUID,StaffFixtures.Account> accounts=new java.util.concurrent.ConcurrentHashMap<>();
     UUID staff(StaffRole role){
-        UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO app.staff_accounts(id,username,name,role,password_hash,password_change_required) VALUES(?,?,?,?,?,false)",id,"decision-"+id,"Test "+role,role.name(),passwords.encode(PASSWORD));
-        return id;
+        var account=StaffFixtures.insert(jdbc,passwords,java.time.Clock.systemUTC(),"decision-",role,PASSWORD);accounts.put(account.id(),account);
+        return account.id();
     }
     class Browser {
         final HttpClient http=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();String csrf;
         Browser(UUID staffId) throws Exception {
             token();
-            var login=post("/api/staff/auth/login",Map.of("username","decision-"+staffId,"password",PASSWORD));
+            var login=post("/api/staff/auth/login",Map.of("username","decision-"+staffId,"password",PASSWORD,"code",accounts.get(staffId).code()));
             assertThat(login.statusCode()).isEqualTo(200);token();
         }
         HttpResponse<String> get(String path) throws Exception {return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).GET().build(),HttpResponse.BodyHandlers.ofString());}
