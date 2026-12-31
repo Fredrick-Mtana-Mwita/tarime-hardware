@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) { await route.continue(); return }
-    const body = path === '/api/staff/me' ? { id: 'motion-preview', username: 'preview', name: 'Workspace review', role: 'OWNER', passwordChangeRequired: false }
+    const body = path === '/api/staff/me' ? { id: 'motion-preview', username: 'preview', name: 'Workspace review', role: 'OWNER', passwordChangeRequired: false, mfaEnrolled: true, recoveryCodesPending: false }
       : path === '/api/staff/orders' ? { pendingCount: 12, total: 0, items: [], page: 0, size: 5 }
         : path === '/api/staff/inventory' ? { items: [{ variantId: 'test', productName: 'Portland Cement', variantLabel: '50 kg', sku: 'QA-001', category: 'Building Materials', image: '/images/cement-stack.jpg', unit: 'bag', fractional: false, onHand: 120, reserved: 20, available: 100, lowStock: false }], total: 1, lowStockCount: 0, page: 0, size: 12 } : []
     await route.fulfill({ status: path === '/api/auth/me' ? 401 : 200, contentType: 'application/json', body: JSON.stringify(body) })

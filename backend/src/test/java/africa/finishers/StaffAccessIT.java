@@ -206,11 +206,19 @@ class StaffAccessIT {
         // FoundationIT's guarded datasource accepts only loopback finishers_test with its dedicated role.
         assertThat(jdbc.queryForObject("SELECT current_database()",String.class)).isEqualTo("finishers_test");
         assertThat(jdbc.queryForObject("SELECT current_user",String.class)).isEqualTo("finishers_test");
-        var owner=fixture(StaffRole.OWNER,false);var sales=fixture(StaffRole.SALES,true);var branchSales=fixture(StaffRole.SALES,true);var inventory=fixture(StaffRole.INVENTORY,false);var delivery=fixture(StaffRole.DELIVERY,false);
+        // Accounts that were just created or reset have no authenticator: the browser journeys enrol them. The others are fully enrolled.
+        var owner=fixture(StaffRole.OWNER,false);var ownerNew=StaffFixtures.insert(jdbc,passwords,clock,"test-",StaffRole.OWNER,PASSWORD,false,false);
+        var sales=StaffFixtures.insert(jdbc,passwords,clock,"test-",StaffRole.SALES,PASSWORD,true,false);var branchSales=StaffFixtures.insert(jdbc,passwords,clock,"test-",StaffRole.SALES,PASSWORD,true,false);
+        var inventory=fixture(StaffRole.INVENTORY,false);var delivery=fixture(StaffRole.DELIVERY,false);
         String name="Browser review "+UUID.randomUUID();UUID id=orderFixture(name,"DELIVERY","PENDING");
-        var fixture=new java.util.HashMap<>(Map.of("owner",owner.username(),"sales",sales.username(),"inventory",inventory.username(),"delivery",delivery.username(),"password",PASSWORD,"orderId",id.toString(),"contactName",name));
-        // Each browser test that changes a temporary password needs its own account.
-        fixture.put("branchSales",branchSales.username());
+        var fixture=new java.util.HashMap<String,String>();
+        fixture.put("owner",owner.username());fixture.put("ownerSecret",Totp.base32(owner.secret()));fixture.put("ownerNew",ownerNew.username());
+        fixture.put("sales",sales.username());fixture.put("branchSales",branchSales.username());
+        fixture.put("inventory",inventory.username());fixture.put("inventorySecret",Totp.base32(inventory.secret()));
+        fixture.put("delivery",delivery.username());fixture.put("deliverySecret",Totp.base32(delivery.secret()));
+        fixture.put("password",PASSWORD);fixture.put("orderId",id.toString());fixture.put("contactName",name);
+        // The test key, so the isolated browser backend can read the secrets above. It protects nothing real.
+        fixture.put("mfaKey",StaffFixtures.MFA_KEY);
         java.nio.file.Path root=java.nio.file.Files.isDirectory(java.nio.file.Path.of("frontend"))?java.nio.file.Path.of(""):java.nio.file.Path.of("..");
         java.nio.file.Files.createDirectories(root.resolve(".local"));
         java.nio.file.Files.writeString(root.resolve(".local/staff-browser-fixtures.json"),JSON.writeValueAsString(fixture));

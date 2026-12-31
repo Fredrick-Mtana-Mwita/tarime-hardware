@@ -1,7 +1,7 @@
 import { isClientPreview, previewMessage } from '../../shared/preview'
 import { ApiError, getJson } from '../../shared/api/http'
 export type StaffRole = 'OWNER' | 'SALES' | 'INVENTORY' | 'DELIVERY'
-export interface Staff { id: string; username: string; name: string; role: StaffRole; passwordChangeRequired: boolean }
+export interface Staff { id: string; username: string; name: string; role: StaffRole; passwordChangeRequired: boolean; mfaEnrolled: boolean; recoveryCodesPending: boolean }
 export interface StaffAccount { profile: Staff; active: boolean; revision: number }
 export class StaffError extends ApiError { constructor(status: number, public detail: string) { super(status) } }
 export async function staffSession(signal?: AbortSignal): Promise<Staff | null> {
@@ -9,7 +9,7 @@ export async function staffSession(signal?: AbortSignal): Promise<Staff | null> 
   catch (error) { if (error instanceof ApiError && [401, 403].includes(error.status)) return null; throw error }
 }
 export async function staffWrite<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
-  if (!/^\/api\/staff\/(auth\/(login|logout|password)|inventory\/receipts|fulfilment\/[0-9a-f-]+|accounts(\/[0-9a-f-]+(\/password)?)?|customers\/reset-code|catalogue\/(products(\/[0-9a-f-]{36}(\/(publish|unpublish|archive|restore|photos|variants(\/[0-9a-f-]{36}(\/price)?)?))?)?|price-changes\/[0-9a-f-]{36}\/(approve|reject)|samples\/archive)|orders\/[0-9a-f-]+\/(confirm|reject|cancel)|finance\/(orders\/[0-9a-f-]{36}\/(payments|adjustments)|adjustments\/[0-9a-f-]{36}\/(approve|reject))|notifications\/[0-9a-f-]+\/read)$/.test(path)) throw new Error('Unsupported staff operation')
+  if (!/^\/api\/staff\/(auth\/(login|logout|password|authenticator(\/verify)?|recovery-codes(\/confirm)?)|inventory\/receipts|fulfilment\/[0-9a-f-]+|accounts(\/[0-9a-f-]+(\/(password|reset-authenticator))?)?|customers\/reset-code|catalogue\/(products(\/[0-9a-f-]{36}(\/(publish|unpublish|archive|restore|photos|variants(\/[0-9a-f-]{36}(\/price)?)?))?)?|price-changes\/[0-9a-f-]{36}\/(approve|reject)|samples\/archive)|orders\/[0-9a-f-]+\/(confirm|reject|cancel)|finance\/(orders\/[0-9a-f-]{36}\/(payments|adjustments)|adjustments\/[0-9a-f-]{36}\/(approve|reject))|notifications\/[0-9a-f-]+\/read)$/.test(path)) throw new Error('Unsupported staff operation')
   if (isClientPreview) throw new StaffError(405, previewMessage)
   const csrf = await getJson('/api/security/csrf') as { headerName: string; token: string }
   if (csrf.headerName !== 'X-CSRF-TOKEN' || typeof csrf.token !== 'string') throw new Error('Unable to establish a secure session')
