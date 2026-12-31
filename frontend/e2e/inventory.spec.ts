@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
+import { totp } from './staffAuth'
 const file = process.env.FPA_STAFF_TEST_FIXTURES || ''
 const enabled = !!file && existsSync(file) && process.env.FPA_BACKEND_PORT === '18080' && process.env.FPA_FRONTEND_PORT === '15173'
-const fixture = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { inventory: string; password: string } : null
+const fixture = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { inventory: string; inventorySecret: string; password: string } : null
 test.skip(!enabled, 'Requires isolated test-only staff fixtures and server ports.')
 
 test('Inventory receives at Tarime and safely retries a committed receipt after a lost response', async ({ page }, info) => {
@@ -12,6 +13,7 @@ test('Inventory receives at Tarime and safely retries a committed receipt after 
   await page.goto('/#/staff/login')
   await page.getByLabel('Staff username', { exact: true }).fill(fixture!.inventory)
   await page.getByLabel('Password', { exact: true }).fill(fixture!.password)
+  await page.getByLabel('Authenticator code', { exact: false }).fill(totp(fixture!.inventorySecret))
   const [login] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/staff/auth/login')), page.getByRole('button', { name: 'Sign in to staff workspace' }).click()])
   expect(login.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Welcome to your workspace.' })).toBeVisible()

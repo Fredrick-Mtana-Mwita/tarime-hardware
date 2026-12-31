@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
+import { enrolAuthenticator } from './staffAuth'
 const file = process.env.FPA_STAFF_TEST_FIXTURES || ''
 const enabled = !!file && existsSync(file) && process.env.FPA_BACKEND_PORT === '18080' && process.env.FPA_FRONTEND_PORT === '15173'
 const fixture = enabled ? JSON.parse(readFileSync(file, 'utf8')) as { branchSales: string; password: string } : null
@@ -41,6 +42,7 @@ test('customer orders from the open branch, Sales confirms and customer sees res
   await staff.getByLabel('New password', { exact: true }).fill('Private branch sales browser passphrase 2026!')
   await staff.getByLabel('Repeat new password', { exact: true }).fill('Private branch sales browser passphrase 2026!')
   const [changed] = await Promise.all([staff.waitForResponse(r => r.url().endsWith('/api/staff/auth/password')), staff.getByRole('button', { name: 'Save private password' }).click()]); expect(changed.status()).toBe(200)
+  await enrolAuthenticator(staff)
   await expect(staff.getByRole('heading', { name: 'Welcome to your workspace.', exact: true })).toBeVisible()
   await staff.goto('/#/staff/orders/' + id)
   await staff.getByLabel('Customer agreement record').fill('Customer agreed today by phone to Tarime pickup, one bag and total 18,500 TZS.')

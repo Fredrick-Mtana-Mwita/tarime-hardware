@@ -38,7 +38,7 @@ export function previewRead(path: string): unknown {
       images: d.images.map((image, index) => ({ id: `preview-${index}`, path: image.path, alt: image.alt, sortOrder: index, width: null, height: null, uploaded: false })), specifications: d.specifications }
   }
   if (url.pathname === '/api/staff/catalogue/price-changes') return { items: [], total: 0, page, size }
-  if (url.pathname === '/api/staff/me') return { id:'client-preview',username:'preview',name:'Client preview',role:'OWNER',passwordChangeRequired:false }
+  if (url.pathname === '/api/staff/me') return { id:'client-preview',username:'preview',name:'Client preview',role:'OWNER',passwordChangeRequired:false,mfaEnrolled:true,recoveryCodesPending:false }
   if (url.pathname === '/api/staff/fulfilment') return {drivers:[],orders:[{id:'sample-pickup',reference:'Sample pickup',status:'READY_FOR_PICKUP',fulfilment:'PICKUP',branch_code:'TARIME',contact_name:'Sample customer',contact_phone:'',address:'',instructions:''},{id:'sample-delivery',reference:'Sample delivery',status:'OUT_FOR_DELIVERY',fulfilment:'DELIVERY',branch_code:'TARIME',contact_name:'Sample customer',contact_phone:'',address:'',instructions:''}]}
   if (url.pathname === '/api/staff/inventory') {
     const items = details.flatMap(d => d.variants.map(v => {
