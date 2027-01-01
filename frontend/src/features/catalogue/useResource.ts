@@ -10,7 +10,7 @@ export function useResource<T>(url: string) {
     void getJson(url, controller.signal).then(value => {
       if (!controller.signal.aborted) setState({ key, data: value as T })
     }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setState({ key, error: error instanceof ApiError && error.status === 404
+      if (!controller.signal.aborted) setState({ key, error: error instanceof ApiError && (error.status === 404 || (error.status === 400 && /\/products\/[^/?]+$/.test(url)))
         ? 'This product is not available.' : error instanceof ApiError && error.status === 400
           ? 'Please check the filters. Prices must be positive and the minimum cannot exceed the maximum.'
           : 'We could not load the catalogue. Please try again.' })
