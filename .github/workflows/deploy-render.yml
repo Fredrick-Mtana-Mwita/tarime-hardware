@@ -1,0 +1,56 @@
+name: Deploy to Render
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SITE: https://tarime-hardware.onrender.com
+    steps:
+      - name: Check the deploy hook is configured
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Secret RENDER_DEPLOY_HOOK is not set"
+            exit 1
+          fi
+
+      - name: Note the bundle currently served
+        run: |
+          before=$(curl -s -m 60 "$SITE/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+          echo "BEFORE=$before" >> "$GITHUB_ENV"
+          echo "Currently served: ${before:-unknown}"
+
+      - name: Trigger the Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$HOOK")
+          echo "Render answered HTTP $code"
+          [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
+
+      - name: Wait until the site serves a new build
+        run: |
+          for i in $(seq 1 40); do
+            now=$(curl -s -m 60 "$SITE/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+            echo "$(date +%T) serving: ${now:-no answer}"
+            if [ -n "$now" ] && [ "$now" != "$BEFORE" ]; then
+              echo "New build is live."
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::warning::The site still serves the old bundle. The change may not affect the frontend, or the Render build is still running or failed. Check the Render Events tab."
